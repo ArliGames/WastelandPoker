@@ -162,9 +162,10 @@ namespace Engine
 		}
 	}
 
-	bool HeadTurns(RE::Actor* a_actor, float a_degrees, float a_gain, float a_up)
+	bool HeadTurns(RE::Actor* a_actor, float a_degrees, float a_gain, float a_up, bool a_neckUp)
 	{
-		static constexpr float share[]{ 0.0f, 0.08f, 0.34f, 0.58f };  // lower back, chest, neck, head
+		static constexpr float all[]{ 0.0f, 0.08f, 0.34f, 0.58f }, neckUp[]{ 0.0f, 0.0f, 0.42f, 0.58f };  // lower back, chest, neck, head
+		const auto&            share = a_neckUp ? neckUp : all;
 		const int found = EachLook(a_actor, [&](const LookBone* a_from, LookBone* a_to) {
 			for (int i = 0; i < 4; ++i) {
 				const float most = a_degrees * share[i];

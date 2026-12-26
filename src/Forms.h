@@ -24,6 +24,7 @@ namespace Forms
 		kGlow = 0x827,       // EFSH: the light on whoever has to decide (Glow.cpp)
 		kGlowStrong = 0x82F, // the same, stronger (the setting Turn Glow, 82E)
 		kMutant = 0x828,     // to 82D: a super mutant sits, taps, pushes, wins, sulks, scratches his head (Mutants.cpp)
+		kMutantStares = 0x8E0,  // to 8E4: he looks at the first chair on his left, the second, to the fifth, and back
 		kRobotPush = 0x824,  // Protectron, Assaultron: a bet (Arli, 2026-12-21)
 		kWorkshopCategory = 0x809,  // the workshop category Wasteland Poker: its keyword, the recipe's filter, in the workshop's top row (Workshop.cpp)
 		kFirstRest = 0xE00, kFirstRestPassing = 0xF9C, kFirstGoing = 0xFAA,  // our own ways of sitting, poses.py RESTS

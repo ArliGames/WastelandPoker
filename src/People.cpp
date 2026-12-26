@@ -9,6 +9,8 @@
 #include "poker/Player.h"
 
 #include <array>
+#include <cmath>
+#include <numbers>
 #include <random>
 #include <span>
 #include <utility>
@@ -113,6 +115,8 @@ namespace People
 			How             how{ How::kTurn };
 			float           lookAfter{ -1.0f }, headAfter{ -1.0f }, lookFor{ -1.0f };  // seconds until the eyes do, until the head follows, until both stop
 			float           alone{ -1.0f };         // seconds until they look up by themselves
+			float           enough{ 0.0f };         // Strong: seconds until he looks at somebody again
+			float           stares{ 20.0f };        // and until he may look somebody down
 		};
 		std::array<Person, 6> g_people;
 		RE::ObjectRefHandle   g_watched;         // who was looked at last because of the game
@@ -325,6 +329,10 @@ namespace People
 		float FreeIn(const Person& a_person) { return a_person.gesture ? a_person.sittingFades : a_person.gestureFades; }  // seconds until the slot takes something that isn't in use now
 
 		// the next animation on the way to what they are to do, if its slot is free
+		// A super mutant's behaviour lets the head follow as long as he sits, whatever we say (LookAt_IsActive in FurnitureNoMirrorBehavior writes bAllowHeadTracking), and the game itself turned him to whoever spoke, the
+		// chest too, up to 212 degrees a second (strong8, 2026-12-25). So between his looks at people there is no way for him to go. Set once, not again and again; People::Leave gives the game's own numbers back
+		void KeepsStill(Person& a_person) { Engine::HeadTurns(Actor(a_person), 0.01f, 0.014f, 0.0f, true); }
+
 		void Step(Person& a_person)
 		{
 			auto&      p = a_person;
@@ -482,6 +490,10 @@ namespace People
 		p.robot = Try::robotsSit && Guests::Stands(a_actor);
 		p.mutant = Mutants::Is(a_actor);
 		if (p.mutant) {
+			p.alone = Between(15.0f, 40.0f);
+			if (Try::mutantLooks && Try::rest) {
+				KeepsStill(p);
+			}
 			Mutants::Sit(a_place, a_actor);
 		}
 		Do(a_place, Pose::kHandsOnTable, OwnWay(p));
@@ -568,8 +580,17 @@ namespace People
 		if (!actor || p.me) {
 			return;
 		}
-		if (!Try::rest || !p.poses) {
+		const bool big = p.mutant && Try::mutantLooks;
+		if (big && StaresFor(a_place) > 0.0f) {  // nobody takes him off it
+			return;
+		}
+		if (!Try::rest || !(p.poses || big)) {
 			a_at && a_at != actor ? Engine::LookAt(actor, a_at) : Engine::StopLooking(actor);
+			return;
+		}
+		// With his head so far in front of him every look is seen from afar. The game turned him to whoever's turn it was, chest and all, at once, until the caps went to the middle (Arli, 2026-12-25). Now a look
+		// ends as it does with people, one is over before the next begins, and he lets many of them go by; not the big moments
+		if (big && a_at && (p.lookAfter >= 0.0f || p.lookFor >= 0.0f || (a_how == How::kGlance && (p.enough > 0.0f || Between(0.0f, 1.0f) < 0.3f)))) {
 			return;
 		}
 		p.at = a_at && a_at != actor ? Engine::HandleOf(a_at) : RE::ObjectRefHandle{};
@@ -577,6 +598,23 @@ namespace People
 		p.lookAfter = a_after;
 		if (p.at) {
 			g_watched = p.at;
+		}
+	}
+
+	void HisTurn(int a_place)
+	{
+		if (const auto& p = g_people[a_place]; p.mutant && (p.lookAfter >= 0.0f || p.lookFor >= 0.0f)) {
+			Look(a_place, nullptr);  // so that he is back over his caps when he bets
+		}
+	}
+
+	float StaresFor(int a_place) { return g_people[a_place].mutant ? Mutants::StaresFor(a_place) : 0.0f; }
+
+	void NoStare(int a_place, float a_seconds)
+	{
+		if (auto& p = g_people[a_place]; p.mutant) {
+			HisTurn(a_place);
+			p.stares = std::max(p.stares, 15.0f + a_seconds);  // Stares above: at the big moments from 15 on
 		}
 	}
 
@@ -602,6 +640,26 @@ namespace People
 			return can.empty() ? nullptr : can[static_cast<std::size_t>(Between(0.0f, 0.999f) * static_cast<float>(can.size()))];
 		}
 
+		// Strong looks somebody down: head and neck, and the chest a little ("A minimal torso movement, with the rest being with the head and neck"), all of it in the animation, one for each chair, so the game's own
+		// following has nothing to add (HeadTurns stays shut). The game had him do it all the time: "if he does it sometimes, it'll make sure he doesn't look like he's mainly just looking forward" (Arli,
+		// 2026-12-25). At the big moments (somebody all in, somebody wins) unless he has just done it, and at every second look when the last time is a while ago
+		bool Stares(Person& a_person, RE::TESObjectREFR* a_at)
+		{
+			if (!Try::mutantStares || (!Try::staresNow && (a_person.how == How::kTurn ? a_person.stares > 15.0f : a_person.stares > 0.0f || Between(0.0f, 1.0f) < 0.5f))) {
+				return false;
+			}
+			const int here = static_cast<int>(&a_person - g_people.data());
+			int       chairs = 1;  // the next one on his left has the next number
+			while (chairs < 6 && Actor(g_people[(here + chairs) % 6]) != a_at) {
+				++chairs;
+			}
+			if (!Mutants::Stares(here, chairs)) {
+				return false;
+			}
+			a_person.stares = Between(30.0f, 50.0f);
+			return true;
+		}
+
 		// Most of a look is done by the eyes; the head follows half a second later, a little and slowly, and goes back to what the pose looks at.
 		// Not only for looks: the game needs that long to take the new one in, and a head let go at once starts off toward the one before (heads3, 2026-12-20)
 		void Looks(Person& a_person, float a_seconds)
@@ -609,6 +667,9 @@ namespace People
 			auto&      p = a_person;
 			const auto passed = [&](float& a_left) { return a_left >= 0.0f && (a_left -= a_seconds) < 0.0f && (a_left = -1.0f, true); };
 			const bool held = p.sits == Pose::kCheek || p.sits == Pose::kChin;  // the head lies on a hand
+			const bool turns = p.how == How::kTurn;
+			p.enough = std::max(0.0f, p.enough - a_seconds);
+			p.stares = std::max(0.0f, p.stares - a_seconds);
 			if (p.sits == Pose::kDown) {
 				p.lookAfter = -1.0f;
 				p.alone = Between(9.0f, 28.0f);
@@ -620,7 +681,7 @@ namespace People
 				if (g_quiet > 0.0f) {
 					p.alone = g_quiet + 0.1f;
 				} else {
-					p.alone = Between(7.0f, 20.0f);
+					p.alone = p.mutant ? Between(25.0f, 50.0f) : Between(7.0f, 20.0f);
 					if (const auto one = SomebodyElse(p)) {
 						p.at = Engine::HandleOf(one);
 						p.how = How::kGlance;
@@ -634,7 +695,7 @@ namespace People
 					// The game takes in somebody new only while the head may follow (heads3): so it may at once, but by nothing yet. Without gentle limits for this one
 					// the head stays where it is and only the eyes look: the game's own way throws it round
 					if (p.lookFor < 0.0f) {
-						Engine::HeadFollows(Actor(p), Engine::HeadTurns(Actor(p), 0.01f, 0.03f, 0.0f));
+						Engine::HeadFollows(Actor(p), Engine::HeadTurns(Actor(p), 0.01f, 0.03f, 0.0f, p.mutant));
 					}
 					Engine::LookAt(Actor(p), at.get());
 					p.headAfter = p.lookFor < 0.0f ? Between(0.45f, 0.75f) : 0.0f;
@@ -644,12 +705,20 @@ namespace People
 				}
 			}
 			if (passed(p.headAfter)) {
-				const bool gently = Engine::HeadTurns(Actor(p), held ? 5.0f : p.how == How::kTurn ? 38.0f : 17.0f, p.how == How::kTurn ? 0.04f : 0.03f, held ? 4.0f : 20.0f);  // up as far as the other's face: from the cards that is more than sideways
 				const auto at = p.at.get();
-				REX::INFO("{} {} {}{}", Actor(p)->GetDisplayFullName(), p.how == How::kTurn ? "turns to" : "glances at", at ? at->GetDisplayFullName() : "nobody", gently ? "" : ", with the eyes only");
+				const bool stares = p.mutant && at && Stares(p, at.get());
+				if (stares) {
+					p.lookFor = 5.3f;  // then he turns back (tools\anim\strong.py, STARE)
+				}
+				const bool gently = stares || (p.mutant ? Engine::HeadTurns(Actor(p), turns ? 46.0f : 30.0f, turns ? 0.016f : 0.014f, 20.0f, true) : Engine::HeadTurns(Actor(p), held ? 5.0f : p.how == How::kTurn ? 38.0f : 17.0f, p.how == How::kTurn ? 0.04f : 0.03f, held ? 4.0f : 20.0f));  // up as far as the other's face: from the cards that is more than sideways
+				REX::INFO("{} {} {}{}", Actor(p)->GetDisplayFullName(), stares ? "stares at" : p.how == How::kTurn ? "turns to" : "glances at", at ? at->GetDisplayFullName() : "nobody", gently ? "" : ", with the eyes only");
 			}
 			if (passed(p.lookFor)) {
 				p.headAfter = -1.0f;
+				p.enough = Between(9.0f, 20.0f);
+				if (p.mutant) {
+					KeepsStill(p);
+				}
 				Engine::HeadFollows(Actor(p), false);  // the head goes back as slowly as it came; the eyes are let go at once
 				Engine::StopLooking(Actor(p));
 			}
@@ -767,6 +836,9 @@ namespace People
 		for (int i = 0; i < 6; ++i) {
 			auto& p = g_people[i];
 			if (!Actor(p) || !p.poses) {
+				if (p.mutant && Try::mutantLooks && Try::rest && Actor(p)) {
+					Looks(p, a_seconds);
+				}
 				continue;
 			}
 			for (const auto f : { &Person::left, &Person::gestureFades, &Person::sittingFades }) {

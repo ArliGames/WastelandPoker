@@ -41,6 +41,9 @@ namespace People
 		kTurn     // turns to them
 	};
 	void Look(int a_place, RE::TESObjectREFR* a_at, How a_how = How::kTurn, float a_after = 0.0f);  // null: where the pose looks. after: so many seconds later
+	void HisTurn(int a_place);  // Strong has to decide: a look he is at comes to its end
+	float StaresFor(int a_place);  // seconds until Strong is done looking somebody down; 0: he isn't at it
+	void NoStare(int a_place, float a_seconds);  // a look he is at comes to its end, and he stares at nobody for so long
 	bool Does(int a_place, Pose a_once);                         // that gesture is seen now
 	float Begins(int a_place, Pose a_once);                      // the one asked for last is this one and is seen now: how long it is, in seconds; otherwise 0
 	bool Ready(int a_place);                                     // a gesture would be seen at once; if not, what they are at comes to its end now (kLay: ready, it ends by itself or with the next one)

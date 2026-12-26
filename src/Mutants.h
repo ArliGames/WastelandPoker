@@ -12,12 +12,16 @@ namespace Mutants
 		kWin,      // both fists up, and down on the table
 		kSulk,     // lost a big one
 		kScratch,  // of his own accord, now and then
+		kStare,    // he looks somebody down and comes back from it: head, neck and a little of the chest, the hands stay where they are. The first chair on his left, the second, to the fifth
 	};
 	bool Is(RE::Actor* a_actor);
 	void Sit(int a_place, RE::Actor* a_actor);  // from now on he is looked after here
+	void Waits(int a_place, RE::Actor* a_actor, float a_seconds);  // he sits at the table, but no game has him yet: the way of sitting only
 	void Leave(int a_place);                    // no longer; the pose ends
 	void Forget();                              // a load, or he is gone: nobody is told anything
 	void Drop(int a_place);
 	void Do(int a_place, What a_what);
+	bool  Stares(int a_place, int a_chair);  // 1 to 5: how many chairs further to his left; false: he is at something else
+	float StaresFor(int a_place);            // seconds until he is back from it; 0: he isn't at it
 	void Update(float a_seconds);
 }

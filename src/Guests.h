@@ -5,7 +5,7 @@
 // Who can be asked to the table, and the asking: they walk over and sit down by an order of our quest (tools\esp\make_esp.py), which goes before anything they do by themselves.
 namespace Guests
 {
-	std::vector<RE::Actor*> Free(RE::TESObjectREFR* a_table, int a_most);  // people near the table who have nothing more important to do, the nearest first
+	std::vector<RE::Actor*> Free(RE::TESObjectREFR* a_table, int a_most);  // people near the table who have nothing more important to do, companions first, then the nearest
 	bool                    Travels(RE::Actor* a_actor);                   // goes with the player at the moment: a companion
 	void                    TravellersGo();                                // whoever has become one since he was called may get up
 	bool                    Guard(RE::Actor* a_actor);                     // has a guard post or the artillery: asked last

@@ -178,6 +178,18 @@ namespace Session
 			}
 		}
 
+		// whoever pays a blind in the next hand: his look is over by then, and Strong stares at nobody meanwhile (his way back takes three seconds)
+		void PayersLookAway()
+		{
+			const auto in = std::ranges::count_if(g.chair, [](const auto& a_chair) { return a_chair.in; });
+			for (int k = 1, found = 0; k <= 6 && found < 3; ++k) {
+				const int s = (g.game.Button() + k) % 6;  // the first is the next button, the second and the third pay; with two left both do
+				if (g.chair[s].in && (++found > 1 || in == 2)) {
+					People::NoStare(s, 8.0f);
+				}
+			}
+		}
+
 		void NobodyLooks()
 		{
 			for (int i = 0; i < 6; ++i) {
@@ -542,6 +554,7 @@ namespace Session
 						People::Do(i, Chance(0.6f) ? People::Pose::kFacePalm : People::Pose::kBoo, People::Pose::kSlumped);
 					}
 				}
+				PayersLookAway();
 				AllLook(seat, 0.6f, People::How::kTurn);
 				break;
 			}
@@ -784,7 +797,8 @@ namespace Session
 				Try::hands ? People::Do(a_seat, People::Pose::kPeek, People::Pose::kArms) : People::Settle(a_seat, People::Pose::kArms, true);  // bent over the cards, a hand on each side of them
 			} else {
 				g.think = Think::kWeigh;
-				g.wait = g.decision.think;
+				g.wait = std::max(g.decision.think, People::StaresFor(a_seat) + 0.3f);  // Strong looks somebody down first, then he bets
+				People::HisTurn(a_seat);
 			}
 			AllLook(a_seat, 0.5f);
 			if (g.decision.think > 2.5f) {

@@ -1,4 +1,5 @@
 #include "Guests.h"
+#include "Mutants.h"
 #include "People.h"
 
 #include "Engine.h"
@@ -101,13 +102,20 @@ namespace Guests
 		}
 		std::ranges::sort(found, {}, &std::pair<float, RE::Actor*>::first);
 		const auto guards = std::ranges::stable_partition(found, [](const auto& f) { return !Guard(f.second); });  // whoever stands guard comes last, however near (Arli, 2026-12-21)
+		std::size_t friends = 0;
+		if (Try::companionsFirst) {  // before all others the companion who is with her, then those who have been and are here now, the nearest first (Arli, 2026-12-25)
+			std::ranges::stable_partition(found, [](const auto& f) { return Travels(f.second) || In(f.second, kBeenCompanion); });
+			std::ranges::stable_partition(found, [](const auto& f) { return Travels(f.second); });
+			friends = std::ranges::count_if(found, [](const auto& f) { return Travels(f.second) || In(f.second, kBeenCompanion); });
+		}
 		std::vector<RE::Actor*> out;
 		for (const auto& [far, actor] : found) {
 			if (static_cast<int>(out.size()) < a_most) {
 				out.push_back(actor);
 			}
 		}
-		REX::INFO("people who could play: {}, asked {}{}", found.size(), out.size(), guards.empty() ? "" : std::format("; guards among them: {}, asked last", guards.size()));
+		REX::INFO("people who could play: {}, asked {}{}{}", found.size(), out.size(), guards.empty() ? "" : std::format("; guards among them: {}, asked last", guards.size()),
+			friends == 0 ? "" : std::format("; companions among them: {}, asked first: {}", friends, found.front().second->GetDisplayFullName()));
 		return out;
 	}
 
@@ -587,6 +595,9 @@ namespace Guests
 				const auto behind = Places::FromSeat(g_bigPlace, 0.0f, -75.0f, 0.0f);
 				Engine::PutAt(big, Places::ToWorld(at->GetPosition(), at->data.angle.z, behind), at->data.angle.z + Places::Of(g_bigPlace).heading);
 				REX::INFO("{} is up and is put behind his chair (place {})", big->GetDisplayFullName(), g_bigPlace);
+				if (!People::Here(g_bigPlace)) {
+					Mutants::Drop(g_bigPlace);
+				}
 				g_bigPlace = -1;
 			}
 		}
@@ -628,6 +639,9 @@ namespace Guests
 				g_big = Engine::HandleOf(actor);
 				g_bigTable = Engine::HandleOf(table.get());
 				g_bigPlace = Engine::MarkerOf(actor);
+				if (Engine::Sitting(actor) == RE::SIT_SLEEP_STATE::kIsSitting && !People::Here(g_bigPlace) && Engine::HasOrder(actor, Forms::kSitPackage)) {  // until the first hand he would sit with his hands in the table
+					Mutants::Waits(g_bigPlace, actor, 1.0f);
+				}
 			}
 		}
 	}

@@ -31,6 +31,7 @@
 //   view <x> <y> <z> <tx> <ty> <tz>   the camera from one point to another, both counted from the table's middle on the floor
 //   idle <who> <form>     one of them (0 is the first, -1 all) plays an idle of the game's (form number) or ours (wp:form)
 //   pose <who> <n> [1]    one of them plays candidate n of tools\esp\candidates.py, the man's or the woman's, again and again (1: once)
+//   commands <s>          every command given to a super mutant's body and when his fingers are in the wood, beside the next steps
 //   event <who> <name>    an event for a person's animations (-1 all): idleStop ends a pose
 //   face <who> [far]      the camera in front of one of them, from over the table
 //   look <who> <whom>     one looks at another (-1: no more)

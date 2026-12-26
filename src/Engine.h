@@ -15,7 +15,7 @@ namespace Engine
 	RE::Actor*     ReservedFor(RE::TESObjectREFR* a_furniture, int a_marker);     // who has this chair or is on his way to it, as the game sees it
 	bool           Reserve(RE::TESObjectREFR* a_furniture, int a_marker, RE::Actor* a_actor, bool a_on);  // the game gives this chair to nobody else; false: it is somebody's already
 	void           DrawBody(bool a_on);                                           // the player's own body, seen from outside
-	bool           HeadTurns(RE::Actor* a_actor, float a_degrees, float a_gain, float a_up = 0.0f);           // how far this one's head goes after somebody, and how quickly (part of the way per picture); 0: as the game has it. false: nothing changed
+	bool           HeadTurns(RE::Actor* a_actor, float a_degrees, float a_gain, float a_up = 0.0f, bool a_neckUp = false);           // how far this one's head goes after somebody, and how quickly (part of the way per picture); 0: as the game has it. neckUp: only neck and head, the chest stays. false: nothing changed
 	std::string    HeadSays(RE::Actor* a_actor);                                           // these limits now, for the log of a test
 	void           HeadFollows(RE::Actor* a_actor, bool a_follows);                          // does the head go with the eyes
 	void           LookAt(RE::Actor* a_actor, RE::TESObjectREFR* a_target);       // Papyrus' Actor.SetLookAt

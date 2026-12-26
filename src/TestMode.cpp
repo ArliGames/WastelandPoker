@@ -631,6 +631,49 @@ namespace TestMode
 		});
 		}
 
+		// every command the game or we give to a super mutant's body, and when his fingers go into the wood or come out of it
+		void Commands(float a_seconds)
+		{
+			using Fn = bool (*)(RE::IAnimationGraphManagerHolder*, const RE::BSFixedString&);
+			static std::uintptr_t mutant = 0;  // his part that takes commands
+			static Fn             before = nullptr;
+			static std::jthread   beside;
+			beside = std::jthread([s = a_seconds]() {
+				bool in = false, known = false;
+				for (int k = 0; k < static_cast<int>(s * 20.0f); ++k) {
+					InGame([&]() {
+						const auto t = g_table.get();
+						for (int i = 0; t && i < static_cast<int>(g_people.size()); ++i) {
+							const auto actor = Person(static_cast<std::size_t>(i));
+							if (!actor || !actor->race || actor->race->GetFormID() != 0x0001A009) {
+								continue;
+							}
+							if (const auto holder = static_cast<RE::IAnimationGraphManagerHolder*>(actor); !before) {
+								mutant = reinterpret_cast<std::uintptr_t>(holder);
+								REL::Relocation<std::uintptr_t> table{ *reinterpret_cast<std::uintptr_t*>(holder) };
+								const Fn mine = [](RE::IAnimationGraphManagerHolder* a_this, const RE::BSFixedString& a_event) {
+									const bool taken = before(a_this, a_event);
+									if (reinterpret_cast<std::uintptr_t>(a_this) == mutant) {
+										REX::INFO("COMMAND {}{}", a_event.c_str(), taken ? "" : " (not taken)");
+									}
+									return taken;
+								};
+								before = reinterpret_cast<Fn>(table.write_vfunc(1, reinterpret_cast<std::uintptr_t>(mine)));
+							}
+							const auto root = actor->Get3D();
+							const auto tip = root ? root->GetObjectByName("LArm_Finger23") : nullptr;
+							if (const bool now = tip && tip->world.translate.z - t->GetPosition().z < 56.5f - 3.0f; tip && (now != in || !known)) {
+								in = now;
+								known = true;
+								REX::INFO("FINGERS {} the wood, sit state {}", in ? "IN" : "on", static_cast<int>(actor->DoGetSitSleepState()));
+							}
+						}
+					});
+					std::this_thread::sleep_for(std::chrono::milliseconds(50));
+				}
+			});
+		}
+
 		bool Step(const std::string& a_line)
 		{
 			const auto  space = a_line.find(' ');
@@ -1478,9 +1521,14 @@ namespace TestMode
 						}
 					}
 				});
-			} else if (what == "glance") {  // glance <place, -1 all> <whom, a place> <0 glance, 1 turn>
+			} else if (what == "glance") {  // glance <place, -1 all> <whom, a place> <0 glance, 1 turn, 2 turn, and Strong stares every time>; whom -1: it is his turn
 				const auto v = Numbers(rest, 3);
 				ok = InGame([v]() {
+					Try::staresNow = v[2] > 1;
+					if (v[1] < 0) {  // his turn: a look he is at ends
+						People::HisTurn(static_cast<int>(v[0]));
+						return;
+					}
 					for (int i = 0; i < Poker::kSeats; ++i) {
 						if ((static_cast<int>(v[0]) == i || v[0] < 0) && i != static_cast<int>(v[1])) {
 							People::Look(i, Person(static_cast<std::size_t>(v[1])), v[2] > 0 ? People::How::kTurn : People::How::kGlance);
@@ -1527,14 +1575,17 @@ namespace TestMode
 					const auto idle = Forms::Find<RE::TESIdleForm>((npc && npc->GetSex() == RE::SEX::kFemale ? 0xB00 : 0xA00) + static_cast<std::uint32_t>(v[1]) + (v[2] > 0 ? 0x80 : 0));
 					REX::INFO("TEST pose {} for person {} in place {}: {}", idle ? idle->GetFormEditorID() : "?", v[0], Engine::MarkerOf(actor), Engine::PlayIdle(actor, idle) ? "started" : "REFUSED");
 				});
-			} else if (what == "event") {
-				std::istringstream in(rest);
+			} else if (what == "event" || what == "commands") {
+				if (what == "commands") {
+					Commands(static_cast<float>(number(rest)));
+				}
+				std::istringstream in(what == "event" ? rest : "-9 none");
 				int                who = 0;
 				std::string        name;
 				in >> who >> name;
 				ok = InGame([who, name]() {
 					for (int i = 0; i < static_cast<int>(g_people.size()); ++i) {
-						if (who == i || who < 0) {
+						if (who == i || who == -1) {
 							REX::INFO("TEST event {} for person {}: {}", name, i, Engine::Event(Person(i), name.c_str()) ? "taken" : "NOT taken");
 						}
 					}

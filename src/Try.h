@@ -47,6 +47,7 @@ namespace Try
 	inline std::atomic_bool  list{ false };       // H held: the ten hands, strongest first (Arli, 2026-12-21: "B", the thin one)
 	inline std::atomic_bool  slim{ false };       // the strip without her cards, lower and narrower, unless the setting "HUD Card Display" is on (Arli, 2026-12-21)
 	inline std::atomic_bool  guards{ false };     // who stands guard is asked last (Arli, 2026-12-21)
+	inline std::atomic_bool  companionsFirst{ false };  // the player's companion is asked before anybody else, then companions who are here (Arli, 2026-12-25)
 	inline std::atomic_bool  asLie{ false };      // her cards come up as they lie on the table, over each other (Arli, 2026-12-21); without it they part sideways on the way
 	inline std::atomic_bool  bigHeaps{ false };   // more caps in a heap for the same amount, up to 110 in the pot (TableTop.cpp, Count; Arli, 2026-12-21)
 	inline std::atomic_bool  settles{ false };    // what has stopped moving on the table is said to lie still (TableTop::Settle; Arli, 2026-12-21: doubled cards, a shimmering deck)
@@ -63,6 +64,9 @@ namespace Try
 	inline std::atomic<float> cost{ 0.0f }, roomCost{ 0.0f };  // ms that our whole part of a picture took, and of that the look for walls (trace)
 	inline std::atomic_bool  winners{ false };    // the camera goes in front of whoever wins with cards shown, or a lot, and a message says with what (Cuts::Winner; Arli, 2026-12-22)
 	inline std::atomic_bool  mutants{ false };    // Strong has movements of his own (Mutants.h; Arli, 2026-12-22)
+	inline std::atomic_bool  mutantLooks{ true };  // and looks at people as they do, only slower, less often and with the neck and the head alone (People.cpp, Looks; Arli, 2026-12-25: "he gives them a hard stare down")
+	inline std::atomic_bool  staresNow{ false };  // for tests (glance <who> <whom> 2): he may stare again at once
+	inline constexpr bool mutantStares{ true };  // Strong now and then turns to somebody with his whole chest (StrongStareL, R), his hands where they lie; off: neck and head only
 	inline std::atomic_bool  glow{ false };       // a soft light on whoever has to decide (Glow.h; Arli, 2026-12-22)
 	inline std::atomic_bool  seesNear{ true };    // nothing near that camera is left out where the game has worked out beforehand what can be seen (Engine::SeesNear; Arli, 2026-12-25: no cards in the hand in Vault 88)
 	inline std::atomic_bool  lookOff{ false };    // the game's own look control is off while the view is our camera's (Engine::Looking)
@@ -117,6 +121,7 @@ namespace Try
 		list = true;
 		slim = true;
 		guards = true;
+		companionsFirst = true;  // build 48
 		settles = true;
 		bigHeaps = true;
 		smooth = true;   // build 26
