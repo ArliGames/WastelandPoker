@@ -218,6 +218,50 @@ namespace Voices
 
 	int Spoken() { return g_spoken; }
 
+	// 1.10.163 closes in this order: the dialogue menu's part (MenuTopicManager), the subtitles, and at last the people, who end their sentences only then and ask for the first two: a crash whenever
+	// somebody speaks, with or without this mod. So everybody's sentence ends right before the first of the three goes. (Build 53 did it when the exit save was written: a conversation had begun its next
+	// line by then, og_quit6, and it knew only the people at the table.) 1.11.240 has never done it
+	void EndWell()
+	{
+		if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version(1, 10, 163)) {
+			return;
+		}
+		const REL::Relocation<void***> topics{ REL::ID(4796064) };  // as the game's own way of ending a sentence reads it (DA8ED0); CommonLibF4 has the number of something else for it
+		const auto                     object = *topics;
+		if (!object) {
+			REX::WARN("no menu of topics yet: whoever speaks isn't stopped when the game closes");
+			return;
+		}
+		using EndFn = void* (*)(void*, std::uint32_t);
+		static EndFn before = nullptr;
+		EndFn        mine = [](void* a_this, std::uint32_t a_how) -> void* {
+			// the game's own mark on whoever is speaking, and what it looks for at the end: the radio stations have it too, wherever the player is (og_quit6: Codsworth was stopped, and Diamond City Radio crashed it)
+			std::vector<RE::TESObjectREFR*> speak;
+			{
+				const auto& [forms, lock] = RE::TESForm::GetAllForms();
+				const RE::BSAutoReadLock held{ lock };
+				if (forms) {
+					for (const auto& [id, form] : *forms) {
+						if (form && (form->GetFormType() == RE::ENUM_FORM_ID::kREFR || form->GetFormType() == RE::ENUM_FORM_ID::kACHR)) {
+							const auto who = static_cast<RE::TESObjectREFR*>(form);
+							if (who->extraList && who->extraList->HasType(RE::EXTRA_DATA_TYPE::kSayToTopicInfo)) {
+								speak.push_back(who);
+							}
+						}
+					}
+				}
+			}
+			for (const auto who : speak) {
+				who->StopCurrentDialogue(true);  // as the game does it a moment later
+				REX::INFO("the game closes: {:08X} was in the middle of a sentence{}", who->GetFormID(), who->extraList && who->extraList->HasType(RE::EXTRA_DATA_TYPE::kSayToTopicInfo) ? ", and still is" : "");
+			}
+			return before(a_this, a_how);
+		};
+		static_assert(static_cast<int>(RE::EXTRA_DATA_TYPE::kSayToTopicInfo) == 0x71);
+		REL::Relocation<std::uintptr_t> table{ reinterpret_cast<std::uintptr_t>(*object) };
+		before = reinterpret_cast<EndFn>(table.write_vfunc(0, reinterpret_cast<std::uintptr_t>(mine)));
+	}
+
 	void Forget()
 	{
 		g_coming.clear();

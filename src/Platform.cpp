@@ -346,6 +346,12 @@ namespace Platform
 		return g_wanted.exchange(0) == 2;
 	}
 
+	char SignOf(unsigned a_key)
+	{
+		const auto sign = MapVirtualKeyA(a_key, MAPVK_VK_TO_CHAR) & 0x7FFFFFFF;
+		return sign > ' ' && sign < 0x7F ? static_cast<char>(sign) : '\0';
+	}
+
 	void Key(unsigned a_key, bool a_down)
 	{
 		if (!GameHasFocus()) {

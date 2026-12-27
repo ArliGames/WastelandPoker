@@ -43,23 +43,43 @@ namespace Guests
 			return faction && a_actor->IsInFaction(faction);
 		}
 
-		bool CanCome(RE::Actor* a_actor)
+		bool Belongs(RE::Actor* a_actor) { return In(a_actor, kSettlers) || In(a_actor, kCompanion) || In(a_actor, kBeenCompanion); }
+
+		// Why somebody can't play now, null: he can. For the log too: in Arli's game of 2026-12-26 Mama Murphy wasn't asked, and nothing said why
+		const char* WhyNot(RE::Actor* a_actor)
 		{
 			if (!a_actor || a_actor->IsDeleted() || a_actor->IsDisabled() || a_actor->IsDead(true) || !a_actor->Get3D() || static_cast<int>(a_actor->lifeState) != 0) {
-				return false;
+				return "not here, or not on his feet";
 			}
 			if (RE::PowerArmor::ActorInPowerArmor(*a_actor)) {
-				return false;  // nobody sits down in one
+				return "in a power armor";  // nobody sits down in one
 			}
-			if (a_actor->IsInCombat() || a_actor->GetCurrentScene() || !a_actor->race || std::ranges::find(kPeople, a_actor->race->GetFormID()) == std::end(kPeople)) {
-				return false;
+			if (a_actor->IsInCombat()) {
+				return "in a fight";
 			}
-			const auto sits = Engine::Sitting(a_actor);
-			if (sits >= RE::SIT_SLEEP_STATE::kWantToSleep) {
-				return false;  // asleep
+			if (a_actor->GetCurrentScene()) {
+				return "in a scene";
 			}
-			return In(a_actor, kSettlers) || In(a_actor, kCompanion) || In(a_actor, kBeenCompanion);
+			if (!a_actor->race || std::ranges::find(kPeople, a_actor->race->GetFormID()) == std::end(kPeople)) {
+				return "no body for a chair";
+			}
+			if (Engine::Sitting(a_actor) >= RE::SIT_SLEEP_STATE::kWantToSleep) {
+				return "asleep, or going to bed";
+			}
+			return Belongs(a_actor) ? nullptr : "a stranger";
 		}
+
+		std::string Named(RE::Actor* a_actor) { return std::format("{} ({:08X})", a_actor->GetDisplayFullName(), a_actor->GetFormID()); }
+
+		// Whether those who were called get here (Lost). Until build 54 an evening's game was called off after 112 s though two of the three were still on their way (Arli, 2026-12-26)
+		constexpr float kStuck = 25.0f, kNoNearer = 45.0f;  // seconds: standing still, asked again twice meanwhile; walking, but no nearer than he has been (the way round a house, over a bridge)
+		constexpr float kThere = 200.0f, kNoSeat = 60.0f;   // at the table: a robot or a super mutant waits for his chair there, somebody else may find his seat taken
+		struct Way
+		{
+			std::uint32_t who{ 0 };
+			float         nearest{ 0.0f }, no_nearer{ 0.0f }, still{ 0.0f };
+		};
+		std::array<Way, Poker::kSeats + 1> g_way{};  // by slot
 	}
 
 	bool Travels(RE::Actor* a_actor)
@@ -79,6 +99,7 @@ namespace Guests
 	std::vector<RE::Actor*> Free(RE::TESObjectREFR* a_table, int a_most)
 	{
 		std::vector<std::pair<float, RE::Actor*>> found;
+		std::string                               others;  // who belongs here and can't, for the log
 		const auto                                lists = RE::ProcessLists::GetSingleton();
 		// with Try::fadeIn nobody has to walk over: the settlers of the table's own settlement may come from anywhere in it (the workshop they and the table belong to)
 		const auto settlement = RE::TESForm::GetFormByID<RE::BGSKeyword>(0x00054BA6);  // WorkshopItemKeyword, the game's own
@@ -91,8 +112,12 @@ namespace Guests
 						continue;  // these lists have empty places: asked for its settlement, an empty one crashed the game (Arli, 16:43)
 					}
 					const float far = actor->GetPosition().GetDistance(a_table->GetPosition());
-					if ((far < kNear || (home && actor->GetLinkedRef(settlement) == home)) && actor.get() != RE::PlayerCharacter::GetSingleton() && CanCome(actor.get())) {
-						found.emplace_back(far, actor.get());
+					if ((far < kNear || (home && actor->GetLinkedRef(settlement) == home)) && actor.get() != RE::PlayerCharacter::GetSingleton()) {
+						if (const auto why = WhyNot(actor.get()); !why) {
+							found.emplace_back(far, actor.get());
+						} else if (!actor->IsDead(true) && Belongs(actor.get())) {
+							others += std::format("{}{}: {}", others.empty() ? "; not " : ", ", Named(actor.get()), why);
+						}
 					}
 				}
 				if (!home) {
@@ -114,8 +139,12 @@ namespace Guests
 				out.push_back(actor);
 			}
 		}
-		REX::INFO("people who could play: {}, asked {}{}{}", found.size(), out.size(), guards.empty() ? "" : std::format("; guards among them: {}, asked last", guards.size()),
-			friends == 0 ? "" : std::format("; companions among them: {}, asked first: {}", friends, found.front().second->GetDisplayFullName()));
+		const auto now = std::format("people who could play: {}, asked {}{}{}{}", found.size(), out.size(), guards.empty() ? "" : std::format("; guards among them: {}, asked last", guards.size()),
+			friends == 0 ? "" : std::format("; companions among them: {}, asked first: {}", friends, found.front().second->GetDisplayFullName()), others);
+		if (static std::string last; last != now) {  // it is asked every few seconds while there are too few
+			last = now;
+			REX::INFO("{}", now);
+		}
 		return out;
 	}
 
@@ -615,9 +644,10 @@ namespace Guests
 		// Somebody else was quicker to the seat he had chosen: the game lets him stand there for more than a minute before he looks for another (whole2),
 		// and he may still think that seat is his, when Strong was put into it (robots3). He is asked again sooner.
 		for (std::uint32_t slot = 1; slot <= Poker::kSeats; ++slot) {
-			const auto actor = table ? Engine::InSlot(quest, slot) : nullptr;
+			const auto  actor = table ? Engine::InSlot(quest, slot) : nullptr;
+			const float moved = actor ? actor->GetPosition().GetDistance(g_stood[slot]) : 0.0f;  // since a second ago
 			const bool waits = actor && !Stands(actor) && (!actor->race || actor->race->GetFormID() != kMutant) && Engine::HasOrder(actor, Forms::kSitPackage) &&
-				Engine::Sitting(actor) == RE::SIT_SLEEP_STATE::kNormal && actor->GetPosition().GetDistance(g_stood[slot]) < 20.0f;  // still on his way: let him walk
+				Engine::Sitting(actor) == RE::SIT_SLEEP_STATE::kNormal && moved < 20.0f;  // still on his way: let him walk
 			if (actor) {
 				g_stood[slot] = actor->GetPosition();
 			}
@@ -626,6 +656,22 @@ namespace Guests
 				g_without[slot] = 0.0f;
 				REX::INFO("{} ({:08X}) stands about and is asked again, {:.0f} away", actor->GetDisplayFullName(), actor->GetFormID(), actor->GetPosition().GetDistance(table->GetPosition()));
 				Engine::EvaluatePackage(actor, true, true);
+			}
+			auto& way = g_way[slot];
+			if (!actor || AtTable(actor, table.get())) {
+				way = {};
+				continue;
+			}
+			const float far = actor->GetPosition().GetDistance(table->GetPosition());
+			if (way.who != actor->GetFormID()) {
+				way = { actor->GetFormID(), far };
+				continue;
+			}
+			way.still = moved < 20.0f ? way.still + 1.0f : 0.0f;
+			way.no_nearer += 1.0f;
+			if (far < way.nearest - 40.0f) {
+				way.nearest = far;
+				way.no_nearer = 0.0f;
 			}
 		}
 		for (std::uint32_t slot = 1; table && slot <= Poker::kSeats; ++slot) {
@@ -659,6 +705,7 @@ namespace Guests
 		g_standing = 0.0f;
 		g_without = {};
 		g_stood = {};
+		g_way = {};
 		g_tried.clear();
 		g_lastPut = {};
 		g_lastFor = 0.0f;
@@ -749,6 +796,26 @@ namespace Guests
 			const auto actor = a_handle.get();
 			return actor && actor->Get3D() && actor->IsInCombat() && !actor->IsDead(true) && actor->GetPosition().GetDistance(a_table->GetPosition()) < kNear;
 		});
+	}
+
+	std::vector<RE::Actor*> Lost(RE::TESObjectREFR* a_table)
+	{
+		const auto              quest = Forms::Find<RE::TESQuest>(Forms::kQuest);
+		std::vector<RE::Actor*> out;
+		for (std::uint32_t slot = 1; a_table && quest && slot <= Poker::kSeats; ++slot) {
+			const auto  actor = Engine::InSlot(quest, slot);
+			const auto& way = g_way[slot];
+			if (!actor || way.who != actor->GetFormID() || AtTable(actor, a_table)) {
+				continue;
+			}
+			const float far = actor->GetPosition().GetDistance(a_table->GetPosition());
+			const bool  there = far < kThere;
+			if (there ? !Stands(actor) && actor->race && actor->race->GetFormID() != kMutant && way.no_nearer >= kNoSeat : way.still >= kStuck || way.no_nearer >= kNoNearer) {
+				REX::INFO("{} doesn't get to the table: {:.0f} away, stands still for {:.0f} s, no nearer for {:.0f} s", Named(actor), far, way.still, way.no_nearer);
+				out.push_back(actor);
+			}
+		}
+		return out;
 	}
 
 	int Called()

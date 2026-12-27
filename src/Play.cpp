@@ -6,6 +6,7 @@
 #include "Forms.h"
 #include "Guests.h"
 #include "Hush.h"
+#include "Keys.h"
 #include "Places.h"
 #include "Platform.h"
 #include "Session.h"
@@ -40,8 +41,6 @@ namespace Play
 			kDownOn,
 			kNothing  // kept from the game, and nothing of ours: the left mouse button (attack), Q (VATS)
 		};
-		constexpr std::uint32_t kFoldKey = 'F';  // Arli, 2026-12-21: "Move to F for now"; Tab until build 9
-		constexpr const char*   kFoldKeyName = "F";
 		constexpr const char* kNames[]{ "accept", "raise", "fold", "leave", "up", "down", "left", "right", "cards", "board", "back", "hands", "add" };
 		constexpr int         kBuyIns[]{ 50, 100, 250, 500, 1000 };
 		constexpr int         kStartChips = Session::Setup{}.startChips;
@@ -126,6 +125,26 @@ namespace Play
 
 		// ---------------------------------------------------------------- what she presses
 
+		Key Does(Keys::What a_what)  // a key of the keyboard, at this moment
+		{
+			const bool play = g.phase == Phase::kPlay;
+			switch (a_what) {
+			case Keys::kUse: return Key::kAccept;
+			case Keys::kUp: return Key::kUp;
+			case Keys::kDown: return Key::kDown;
+			case Keys::kLeft: return Key::kLeft;
+			case Keys::kRight: return Key::kRight;
+			case Keys::kRaise: return Key::kRaise;
+			case Keys::kFold: return play ? Key::kFold : Key::kNone;  // F (Arli, 2026-12-21: "Move to F for now"; Tab until build 9)
+			case Keys::kGetUp: return Key::kBack;
+			case Keys::kLeave: return Key::kLeave;
+			case Keys::kBoard: return play && Try::looksAt ? Key::kBoard : Key::kNothing;  // as in Red Dead Redemption 2 on PC (Arli, 2026-12-21: "Yes, change the keys to match RDR2"); until build 12 Space was her cards and Q the board
+			case Keys::kHands: return play && Try::list ? Key::kHands : Key::kNone;
+			case Keys::kAdd: return play && g.real ? Key::kAdd : Key::kNone;
+			default: return Key::kNone;
+			}
+		}
+
 		Key KeyOf(const RE::ButtonEvent& a_event)
 		{
 			const auto code = static_cast<std::uint32_t>(a_event.idCode);
@@ -146,13 +165,21 @@ namespace Play
 				default: return Key::kNone;
 				}
 			}
+			if (*a_event.device == RE::INPUT_DEVICE::kMouse && Keys::Of(Keys::kUse) == (Keys::kMouse | code)) {
+				return Key::kAccept;
+			}
 			if (*a_event.device == RE::INPUT_DEVICE::kMouse) {  // the buttons themselves, wherever aiming lies: the tab says "Right Mouse"
 				return code == 1 ? (g.phase == Phase::kPlay && Try::looksAt ? Key::kCards : Key::kNothing) : code == 0 ? Key::kNothing : Key::kNone;
 			}
 			if (*a_event.device != RE::INPUT_DEVICE::kKeyboard) {
 				return Key::kNone;
 			}
-			const std::string_view name{ a_event.QRawUserEvent().c_str() };  // the player's own keys for using things and for walking
+			for (int i = 0; i < Keys::kAll; ++i) {
+				if (code == Keys::Of(static_cast<Keys::What>(i))) {
+					return Does(static_cast<Keys::What>(i));
+				}
+			}
+			const std::string_view name{ a_event.QRawUserEvent().c_str() };  // a second key the player has for using things and for walking
 			if (name == "Activate"sv || code == 0x0D) {
 				return Key::kAccept;
 			}
@@ -168,17 +195,7 @@ namespace Play
 			if (name == "StrafeRight"sv || code == 0x27) {
 				return Key::kRight;
 			}
-			switch (code) {
-			case 'R': return Key::kRaise;
-			case kFoldKey: return g.phase == Phase::kPlay ? Key::kFold : Key::kNone;
-			case 0x09: return Key::kBack;  // Tab
-			case 'T': return Key::kLeave;
-			case ' ': return g.phase == Phase::kPlay && Try::looksAt ? Key::kBoard : Key::kNothing;  // as in Red Dead Redemption 2 on PC (Arli, 2026-12-21: "Yes, change the keys to match RDR2"); until build 12 Space was her cards and Q the board
-			case 'Q': return Key::kNothing;
-			case 'H': return g.phase == Phase::kPlay && Try::list ? Key::kHands : Key::kNone;
-			case 'C': return g.phase == Phase::kPlay && g.real ? Key::kAdd : Key::kNone;
-			default: return Key::kNone;
-			}
+			return code == 'Q' ? Key::kNothing : Key::kNone;
 		}
 
 		// The first to be asked in the game's list for buttons: while she is at the table, those of the strip are kept from everything else. The view, Esc and the rest go on as always.
@@ -826,16 +843,16 @@ namespace Play
 					v.facts = { std::format("{} {}", Try::buyBack ? "ON THE TABLE" : "WINNER GETS", Dots(players * price)), "", std::format("YOUR CAPS {}", Dots(Engine::Caps())) };
 				}
 				if (g.others > 0) {
-					v.buttons = { B{ "A", "E", "Play" }, g.low ? B{} : B{ "TU", "A/D", "Buy-in" }, B{ "B", "Tab", "Get up" }, B{} };
+					v.buttons = { B{ "A", Keys::Name(Keys::kUse), "Play" }, g.low ? B{} : B{ "TU", Keys::Pair(Keys::kLeft, Keys::kRight), "Buy-in" }, B{ "B", Keys::Name(Keys::kGetUp), "Get up" }, B{} };
 				} else {
-					v.buttons = { B{ "B", "Tab", "Get up" }, B{}, B{}, B{} };
+					v.buttons = { B{ "B", Keys::Name(Keys::kGetUp), "Get up" }, B{}, B{}, B{} };
 				}
 				break;
 			}
 			case Phase::kGather:
 				v.line = "Waiting for the others";
 				v.facts[0] = std::format("{} OF {} SEATED", Guests::Seated(g.table.get().get()), Guests::Called());
-				v.buttons[0] = { "B", "Tab", "Call it off" };
+				v.buttons[0] = { "B", Keys::Name(Keys::kGetUp), "Call it off" };
 				break;
 			case Phase::kPlay: {
 				v.cards = Session::PlayerCards();
@@ -856,7 +873,7 @@ namespace Play
 					const int caps = Worth(Session::PlayerChips(false)), bet = Session::PlayerChips(true) - Session::PlayerChips(false);
 					v.line = caps > 0 ? std::format("Leave the table with {} caps?", Dots(caps)) : "Leave the table? You get nothing back.";
 					v.facts[1] = bet > 0 ? std::format("BET {} STAYS", Dots(bet)) : "";
-					v.buttons = { B{ "A", "E", "Stay" }, B{ "D", "T", "Leave" }, B{}, B{} };
+					v.buttons = { B{ "A", Keys::Name(Keys::kUse), "Stay" }, B{ "D", Keys::Name(Keys::kLeave), "Leave" }, B{}, B{} };
 					break;
 				}
 				v.line = Session::Line();
@@ -865,27 +882,27 @@ namespace Play
 				}
 				if (Try::looksAt) {
 					v.looks[1] = have ? B{ "I", "Right Mouse", "Cards" } : B{};
-					v.looks[2] = Session::Rules().BoardCount() > 0 ? B{ "N", "Space", "Board" } : B{};
+					v.looks[2] = Session::Rules().BoardCount() > 0 ? B{ "N", Keys::Name(Keys::kBoard), "Board" } : B{};
 				}
 				if (Try::list) {
-					v.looks[0] = { "G", "H", "Hands" };
+					v.looks[0] = { "G", Keys::Name(Keys::kHands), "Hands" };
 				}
-				v.looks[3] = { "D", "T", "Leave" };  // at any time (Arli, 2026-12-21), so always to be seen, during her own turn too
+				v.looks[3] = { "D", Keys::Name(Keys::kLeave), "Leave" };  // at any time (Arli, 2026-12-21), so always to be seen, during her own turn too
 				if (Session::PlayersTurn()) {
 					const auto may = Session::Rules().Choices();
 					const bool bet = Session::Rules().HighestBet() == 0;
 					v.facts[1] = may.canCheck ? "" : std::format("TO CALL {}", Dots(may.call));
-					v.buttons[0] = { "A", "E", may.canCheck ? "Check" : may.call >= Session::Rules().At(me).chips ? "Call all in" : std::format("Call {}", Dots(may.call)) };
+					v.buttons[0] = { "A", Keys::Name(Keys::kUse), may.canCheck ? "Check" : may.call >= Session::Rules().At(me).chips ? "Call all in" : std::format("Call {}", Dots(may.call)) };
 					if (may.maxTo > 0) {
 						const int to = std::max(g.raiseTo, may.minTo);
-						v.buttons[1] = { "C", "R", to >= may.maxTo ? std::format("All in {}", Dots(to)) : std::format("{} {}", bet ? "Bet" : "Raise to", Dots(to)) };
-						v.buttons[2] = { "WV", "W/S", "Amount" };  // left and right went through larger steps until build 29 (Arli, 2026-12-22: "just up and down is fine")
+						v.buttons[1] = { "C", Keys::Name(Keys::kRaise), to >= may.maxTo ? std::format("All in {}", Dots(to)) : std::format("{} {}", bet ? "Bet" : "Raise to", Dots(to)) };
+						v.buttons[2] = { "WV", Keys::Pair(Keys::kUp, Keys::kDown), "Amount" };  // left and right went through larger steps until build 29 (Arli, 2026-12-22: "just up and down is fine")
 					}
 					if (!may.canCheck) {
-						v.buttons[3] = { "B", kFoldKeyName, "Fold" };
+						v.buttons[3] = { "B", Keys::Name(Keys::kFold), "Fold" };
 					}
 				} else if (CanAdd()) {
-					v.buttons[0] = { "L", "C", Session::PlayerAdding() ? "Don't add caps" : std::format("Add caps up to {}", Dots(g.again)) };
+					v.buttons[0] = { "L", Keys::Name(Keys::kAdd), Session::PlayerAdding() ? "Don't add caps" : std::format("Add caps up to {}", Dots(g.again)) };
 					v.facts[1] = Session::PlayerAdding() && Session::PlayerRoom() > 0 ? std::format("+{} NEXT HAND", Dots(std::min(Session::PlayerRoom(), Engine::Caps()))) : "";
 				}
 				break;
@@ -895,12 +912,12 @@ namespace Play
 				if (Again()) {  // the others play on
 					const bool can = Engine::Caps() >= g.again;
 					v.line = g.buying ? "You buy back in with the next hand." : can ? std::format("You're out. Buy back in for {} caps?", Dots(g.again)) : "You're out, and you can't afford to buy back in.";
-					v.buttons = g.buying || !can ? std::array{ B{ "B", "Tab", "Get up" }, B{}, B{}, B{} } : std::array{ B{ "A", "E", "Buy back in" }, B{ "B", "Tab", "Get up" }, B{}, B{} };
+					v.buttons = g.buying || !can ? std::array{ B{ "B", Keys::Name(Keys::kGetUp), "Get up" }, B{}, B{}, B{} } : std::array{ B{ "A", Keys::Name(Keys::kUse), "Buy back in" }, B{ "B", Keys::Name(Keys::kGetUp), "Get up" }, B{}, B{} };
 					break;
 				}
 				v.line = g.place == 1 ? std::format("You win the table: {} caps", Dots(g.won)) : g.cash ? "You're out of the game." :
 					std::format("You are out, {} place", Ordinal(g.place));
-				v.buttons = { B{ "A", "E", "Play again" }, B{ "B", "Tab", "Get up" }, B{}, B{} };
+				v.buttons = { B{ "A", Keys::Name(Keys::kUse), "Play again" }, B{ "B", Keys::Name(Keys::kGetUp), "Get up" }, B{}, B{} };
 				break;
 			default:
 				break;
@@ -1032,6 +1049,12 @@ namespace Play
 	{
 		JoinButtons();
 		Hush::Set(Try::hush && g.phase != Phase::kAway);
+		static bool read = false;
+		if (const auto ui = RE::UI::GetSingleton(); g.phase == Phase::kAway || !ui || ui->menuMode) {
+			read = false;
+		} else if (!std::exchange(read, true)) {  // she has sat down, or comes out of a menu, where she may have changed them
+			Keys::Read();
+		}
 		const auto me = RE::PlayerCharacter::GetSingleton();
 		if (!me || !me->Get3D()) {
 			return;

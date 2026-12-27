@@ -16,6 +16,11 @@ Additional terms, under section 7 of that license, for the parts written for Was
   - (7e) No right is given to use the names "Wasteland Poker" and "ArliGames" for other versions, except to say what they are
     based on.
 
+The table of function numbers for game version 1.10.163 (lib/commonlibf4/lib/commonlib-shared/include/REL/OldIDs.h) is partly taken
+from CommonLibF4 AV by LucaDotGit (https://github.com/LucaDotGit/CommonLibF4), which is based on CommonLibF4 NG by alandtse. Both are
+under the same license with the same exceptions. The libraries in lib/commonlibf4 were changed for Wasteland Poker in December 2026,
+so that one file runs on game versions 1.11.240 and 1.10.163.
+
 
 2. EVERYTHING ELSE: WastelandPoker.esp with its texts, the models, playing cards, pictures, animations, interface file and sounds
 

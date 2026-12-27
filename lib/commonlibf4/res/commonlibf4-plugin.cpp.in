@@ -13,3 +13,12 @@ F4SE_PLUGIN_VERSION = []() noexcept {
     v.MinimumRequiredXSEVersion({ ${COMMONLIB_PLUGIN_XSE_VERSION_MAJOR}, ${COMMONLIB_PLUGIN_XSE_VERSION_MINOR}, ${COMMONLIB_PLUGIN_XSE_VERSION_PATCH}, 0 });
     return v;
 }();
+
+// The F4SE for the game from before 2024 (0.6.x, game 1.10.163) doesn't read the block above: it asks this function
+F4SE_EXPORT bool F4SEPlugin_Query(const F4SE::QueryInterface* a_f4se, F4SE::PluginInfo* a_info)
+{
+    a_info->infoVersion = F4SE::PluginInfo::kVersion;
+    a_info->name = "${COMMONLIB_PLUGIN_NAME}";
+    a_info->version = (${COMMONLIB_PLUGIN_VERSION_MAJOR} << 16) | (${COMMONLIB_PLUGIN_VERSION_MINOR} << 8) | ${COMMONLIB_PLUGIN_VERSION_PATCH};
+    return !a_f4se->IsEditor() && a_f4se->RuntimeVersion() == F4SE::RUNTIME_1_10_163;
+}

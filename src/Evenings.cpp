@@ -16,6 +16,8 @@ namespace Evenings
 		constexpr float kNear = 4000.0f, kGone = 5500.0f;  // the player's distance from the table: where it begins, where it ends
 		constexpr float kPatience = 75.0f;                 // how long people may take to come
 		constexpr float kRest = 25.0f;                     // between two games
+		constexpr float kLongest = 300.0f;                 // nobody sits there longer than this waiting for a second one
+		constexpr float kNotAgain = 2.0f / 24.0f;          // days: whoever couldn't get here isn't asked again for two hours of the game's time
 
 		struct State
 		{
@@ -27,6 +29,12 @@ namespace Evenings
 			float               waited{ 0.0f };
 			bool                playing{ false };  // a game has begun
 		};
+		struct Lost
+		{
+			std::uint32_t who{ 0 };
+			float         when{ 0.0f };  // days since the game began
+		};
+		std::vector<Lost> g_lost;  // who couldn't get to the table
 		State        g;
 		std::mt19937 g_random{ std::random_device{}() };
 
@@ -34,6 +42,35 @@ namespace Evenings
 		{
 			const auto calendar = RE::Calendar::GetSingleton();
 			return calendar && calendar->gameHour ? calendar->gameHour->value : 0.0f;
+		}
+
+		float Today()
+		{
+			const auto calendar = RE::Calendar::GetSingleton();
+			return calendar && calendar->gameDaysPassed ? calendar->gameDaysPassed->value : 0.0f;
+		}
+
+		std::string Names(const std::vector<RE::Actor*>& a_who)
+		{
+			std::string all;
+			for (const auto actor : a_who) {
+				all += std::format("{}{}", all.empty() ? "" : ", ", actor->GetDisplayFullName());
+			}
+			return all;
+		}
+
+		// who can be asked, in any order: not always the same ones
+		std::vector<RE::Actor*> Asks(RE::TESObjectREFR* a_table)
+		{
+			const float now = Today();
+			std::erase_if(g_lost, [&](const Lost& l) { return now - l.when > kNotAgain || now < l.when; });
+			auto who = Guests::Free(a_table, 64);
+			std::erase_if(who, [](RE::Actor* a) {  // a companion stays with the player: our order is stronger than the one to follow (make_esp.py, 95)
+				return Guests::Travels(a) || Guests::IsCalled(a) || std::ranges::find(g_lost, a->GetFormID(), &Lost::who) != g_lost.end();
+			});
+			std::ranges::shuffle(who, g_random);
+			std::ranges::stable_partition(who, [](RE::Actor* a) { return !Guests::Guard(a); });  // guards only when there are too few others
+			return who;
 		}
 
 		RE::TESObjectREFR* Nearest()
@@ -87,7 +124,11 @@ namespace Evenings
 
 	bool On() { return g.on; }
 
-	void Forget() { g = {}; }
+	void Forget()
+	{
+		g = {};
+		g_lost.clear();
+	}
 
 	void Over()
 	{
@@ -118,10 +159,7 @@ namespace Evenings
 			if (!table || Guests::FightNear(table) || Bell(table)) {
 				return;
 			}
-			auto who = Guests::Free(table, 12);
-			std::erase_if(who, [](RE::Actor* a) { return Guests::Travels(a); });  // a companion stays with the player: our order is stronger than the one to follow (make_esp.py, 95)
-			std::ranges::shuffle(who, g_random);  // not always the same ones
-			std::ranges::stable_partition(who, [](RE::Actor* a) { return !Guests::Guard(a); });  // guards only when there are too few others
+			auto who = Asks(table);
 			if (const std::size_t most = std::uniform_int_distribution<std::size_t>(3, 5)(g_random); who.size() > most) {
 				who.resize(most);
 			}
@@ -134,7 +172,7 @@ namespace Evenings
 			g.table = Engine::HandleOf(table);
 			g.at = table->GetPosition();
 			g.turn = table->data.angle.z;
-			REX::INFO("the evening's game: {} people called to the table, hour {:.1f}", who.size(), hour);
+			REX::INFO("the evening's game: {} people called to the table, hour {:.1f}: {}", who.size(), hour, Names(who));
 			return;
 		}
 		const auto table = g.table.get();
@@ -174,6 +212,22 @@ namespace Evenings
 			return;
 		}
 		g.waited += a_seconds;
+		if (!g.playing) {  // whoever can't get here goes back to his own life, and somebody else is asked in his place
+			if (const auto lost = Guests::Lost(table.get()); !lost.empty()) {
+				for (const auto actor : lost) {
+					g_lost.push_back({ actor->GetFormID(), Today() });
+					Guests::LetGo(actor);
+				}
+				auto who = Asks(table.get());
+				if (who.size() > lost.size()) {
+					who.resize(lost.size());
+				}
+				if (!who.empty()) {
+					REX::INFO("asked in their place: {}", Names(who));
+					Guests::Join(table.get(), who);
+				}
+			}
+		}
 		const int called = Guests::Called(), seated = Guests::Seated(table.get());
 		if (called < 2) {
 			End("not enough people");
@@ -186,7 +240,7 @@ namespace Evenings
 			Session::Start(table.get(), setup);
 			return;
 		}
-		if (g.waited > kPatience * 1.5f) {
+		if (g.waited > kLongest) {  // as long as somebody still comes nearer they are waited for (Lost); until build 54 it was over after 112 s
 			End("they didn't come");
 		}
 	}

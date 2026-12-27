@@ -42,6 +42,7 @@
 //   shove <who> <x> <y>   a seated person aside
 //   sit                   the player uses the table
 //   key <number> [s]      a key of the keyboard by Windows' number (E 69, R 82, T 84, W 87, Tab 9), through the game's own input
+//   bind <event> <n>      in this run's memory only: the game's action (Activate, Forward, Back, StrafeLeft, StrafeRight) lies on the key with Windows' number n, and what was there lies on its old one
 //   press <what>          a button of the strip: accept, raise, fold, leave, up, down, left, right
 //   phase <n> <s>         wait until the player is that far (Play.h: 0 away, 1 chooses, 2 waits, 3 plays, 4 result)
 //   myturn <s>            wait until it is the player's turn

@@ -25,6 +25,7 @@ namespace Platform
 	double NowSeconds();
 	void   Mouse(int a_right, int a_down);    // test runs: the mouse is moved, through Windows
 	void   Button(bool a_right, bool a_down);  // test runs: a button of the mouse, the same way
+	char   SignOf(unsigned a_key);  // what a key of the keyboard writes ('.', '-'), 0: nothing that could be shown
 	void   Key(unsigned a_key, bool a_down);  // test runs: a key of the keyboard, as if pressed (Windows' number for it)
 
 	std::string GameWindowSays();

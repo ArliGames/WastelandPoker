@@ -1,6 +1,6 @@
 # Wasteland Poker: the source code
 
-Wasteland Poker is a poker table for settlements in Fallout 4 (1.11.240, F4SE 0.7.9), by ArliGames. This is the source of `WastelandPoker.dll`.
+Wasteland Poker is a poker table for settlements in Fallout 4, by ArliGames. This is the source of `WastelandPoker.dll`.
 
 **To play, you don't need anything from here.** Get the mod from [its page on Nexus Mods](https://www.nexusmods.com/fallout4/mods/113208).
 Questions and bug reports are welcome there too.
@@ -21,9 +21,16 @@ In the versions used, each with its own license beside it:
 
 | Folder | Library | License |
 |---|---|---|
-| `lib/commonlibf4` | libxse/commonlibf4 | GPL-3.0 with exceptions |
-| `lib/commonlibf4/lib/commonlib-shared` | libxse/commonlib-shared | GPL-3.0 with exceptions |
+| `lib/commonlibf4` | libxse/commonlibf4, changed | GPL-3.0 with exceptions |
+| `lib/commonlibf4/lib/commonlib-shared` | libxse/commonlib-shared, changed | GPL-3.0 with exceptions |
 | `extern/spdlog` | gabime/spdlog 1.16.0 | MIT |
+
+## Game versions
+
+Since 1.1.0 one DLL runs on two versions of the game: 1.11.240 (with F4SE 0.7.9) and 1.10.163 (with F4SE 0.6.23). The libraries were
+changed for it: a table, `lib/commonlibf4/lib/commonlib-shared/include/REL/OldIDs.h`, says which number each of the game's functions had
+in the old version. 95 of its 139 numbers are from [CommonLibF4 AV](https://github.com/LucaDotGit/CommonLibF4) by LucaDotGit, which is
+based on CommonLibF4 NG by alandtse. Thank you both.
 
 ## Building
 

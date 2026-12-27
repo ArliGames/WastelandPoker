@@ -21,6 +21,7 @@ namespace Guests
 	void                    SendAway();                                    // they go back to their own lives
 	bool                    Fight();                                       // one of them has to fight
 	bool                    FightNear(RE::TESObjectREFR* a_table);         // anybody near the table does
+	std::vector<RE::Actor*> Lost(RE::TESObjectREFR* a_table);              // those called who don't get here: they stand still, or come no nearer
 	int                     Called();                                      // how many are on their way or at the table
 	int                     Seated(RE::TESObjectREFR* a_table);            // how many of them sit
 	bool                    AtTable(RE::Actor* a_actor, RE::TESObjectREFR* a_table);  // sits there, all the way down

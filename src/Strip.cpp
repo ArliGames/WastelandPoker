@@ -63,6 +63,7 @@ namespace Strip
 		View              g_view;
 		std::atomic<int>  g_version{ 0 };
 		std::atomic<bool> g_wanted{ false }, g_open{ false }, g_registered{ false }, g_failed{ false };
+		std::atomic<bool> g_lost{ false };  // the game has closed it, not we
 		std::atomic<bool> g_slim{ false };  // the one that is open was made without her cards
 		bool              Slim() { return Try::slim && !Settings::HandOnScreen(); }
 		std::array<Sign, 6>                  g_signs;
@@ -255,7 +256,8 @@ namespace Strip
 			{
 				GameMenuBase::OnRemovedFromMenuStack();
 				g_open = false;
-				REX::INFO("strip: closed");
+				g_lost = g_wanted.load();
+				REX::INFO("strip: closed{}", g_lost ? " by the game" : "");
 			}
 
 			void AdvanceMovie(float a_delta, std::uint64_t a_time) override
@@ -777,6 +779,13 @@ namespace Strip
 			again = true;
 			Show(false);
 		}
+		// Every loading screen closes all menus, and the old game can show a short one more after a load, when the hand goes on already (og_exit3, 2026-12-26): then it comes back, once for each time
+		if (g_lost && g_wanted && !g_open) {
+			if (const auto ui = RE::UI::GetSingleton(); ui && !ui->GetMenuOpen("LoadingMenu")) {
+				g_wanted = false;
+				Show(true);
+			}
+		}
 		const std::scoped_lock lock(g_lock);
 		if (a_view != g_view) {
 			g_view = a_view;
@@ -806,6 +815,7 @@ namespace Strip
 		if (g_registered && !g_failed && g_wanted != a_show) {
 			if (const auto queue = RE::UIMessageQueue::GetSingleton()) {
 				g_wanted = a_show;
+				g_lost = false;
 				queue->AddMessage(RE::BSFixedString(kMenuName), a_show ? RE::UI_MESSAGE_TYPE::kShow : RE::UI_MESSAGE_TYPE::kHide);
 			}
 		}

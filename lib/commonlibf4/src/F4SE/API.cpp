@@ -68,7 +68,8 @@ namespace F4SE
 				pluginHandle = a_intfc->GetPluginHandle();
 				releaseIndex = a_intfc->GetReleaseIndex();
 				pluginInfoAccessor = reinterpret_cast<const Impl::F4SEInterface*>(a_intfc)->GetPluginInfo;
-				saveFolderName = a_intfc->GetSaveFolderName();
+				// Wasteland Poker: the F4SE for the game from before 2024 (0.6.x) doesn't have this entry yet
+				saveFolderName = a_intfc->RuntimeVersion() < REL::Version{ 1, 10, 980, 0 } ? "Fallout4"sv : a_intfc->GetSaveFolderName();
 			});
 		}
 

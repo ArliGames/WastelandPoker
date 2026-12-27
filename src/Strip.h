@@ -12,7 +12,7 @@ namespace Strip
 	struct Button
 	{
 		const char* pad{ "" };  // the letter that draws it in the game's button font
-		const char* key{ "" };
+		std::string key;        // on the keyboard: its name, as the player has set it (Keys.h)
 		std::string does;       // empty: not there
 		bool        dim{ false };
 		bool        operator==(const Button&) const = default;

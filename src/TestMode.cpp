@@ -1681,15 +1681,40 @@ namespace TestMode
 						REX::INFO("TEST the table was used: {}", table->ActivateRef(player, nullptr, 1, false, false, false));
 					}
 				});
-			} else if (what == "key") {  // key <Windows' number> [seconds]: the real way in, through Windows and the game's own input
-				const auto v = Numbers(rest, 2);
-				ok = Until(20.0f, [] { return Platform::GameHasFocus(); });  // a key pressed behind another window proves nothing (sound4, 2026-12-21, 04:49)
-				if (!ok) {
-					REX::INFO("TEST no key pressed, in front is {}", Platform::InFront());
+			} else if (what == "key" || what == "bind") {  // key <Windows' number> [seconds]: the real way in, through Windows and the game's own input
+				if (what == "bind") {
+					std::istringstream in(rest);
+					std::string        event;
+					int                key = 0;
+					in >> event >> key;
+					ok = InGame([event, key]() {
+						const auto map = RE::ControlMap::GetSingleton();
+						const auto all = map ? map->controlMaps[0] : nullptr;
+						if (!all) {
+							return;
+						}
+						auto&      keys = all->deviceMappings[0];
+						const auto by = [](const auto& a, const auto& b) { return a.inputKey < b.inputKey; };
+						const bool sorted = std::is_sorted(keys.begin(), keys.end(), by);
+						const auto was = static_cast<int>(map->GetMappedKey(event, RE::INPUT_DEVICE::kKeyboard));
+						for (auto& k : keys) {
+							k.inputKey = k.inputKey == key ? was : k.inputKey == was ? key : k.inputKey;
+						}
+						if (sorted) {
+							std::sort(keys.begin(), keys.end(), by);
+						}
+						REX::INFO("TEST {} lay on {} and lies on {} now; {} keys, sorted {}", event, was, map->GetMappedKey(event, RE::INPUT_DEVICE::kKeyboard), keys.size(), sorted);
+					});
+				} else {
+					const auto v = Numbers(rest, 2);
+					ok = Until(20.0f, [] { return Platform::GameHasFocus(); });  // a key pressed behind another window proves nothing (sound4, 2026-12-21, 04:49)
+					if (!ok) {
+						REX::INFO("TEST no key pressed, in front is {}", Platform::InFront());
+					}
+					Platform::Key(static_cast<unsigned>(v[0]), true);
+					std::this_thread::sleep_for(std::chrono::duration<double>(std::max(0.08f, v[1])));
+					Platform::Key(static_cast<unsigned>(v[0]), false);
 				}
-				Platform::Key(static_cast<unsigned>(v[0]), true);
-				std::this_thread::sleep_for(std::chrono::duration<double>(std::max(0.08f, v[1])));
-				Platform::Key(static_cast<unsigned>(v[0]), false);
 			} else if (what == "mouse" || what == "stick" || what == "grip") {  // mouse <right> <down> <seconds>; stick <x> <y> <seconds>: events like the game's own, through the game's own list of handlers. Windows isn't asked: the game may be behind a screen saver
 				const auto v = Numbers(rest, 6);
 				const bool stick = what == "stick", pad = what == "grip";

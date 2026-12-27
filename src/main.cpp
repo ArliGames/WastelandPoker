@@ -91,6 +91,7 @@ namespace
 			Settings::Register();
 			TestMode::DataReady();
 			Workshop::AddCategory();
+			Voices::EndWell();
 			if (!TestMode::Running()) {
 				Try::Build5();  // build 5: the animation day's parts on (Try.h)
 			}

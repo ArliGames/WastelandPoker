@@ -1,5 +1,7 @@
 #include "REL/IDDB.h"
 
+
+#include "REL/OldIDs.h"
 #include "REL/Version.h"
 
 #include "REX/FModule.h"
@@ -425,6 +427,15 @@ namespace REL
 	std::uint64_t IDDB::offset(std::uint64_t a_id) const
 	{
 		const auto mod = REX::FModule::GetExecutingModule();
+		// Wasteland Poker: the numbers above 2,000,000 came with the game's update of 2024. Before it (1.10.163) the same functions had others: OldIDs.h
+		static const bool old = mod.GetFileVersion() == Version{ 1, 10, 163, 0 };
+		if (old && a_id >= OldIDs::kFirstNew) {
+			const auto it = std::ranges::lower_bound(OldIDs::kTable, a_id, {}, &OldIDs::Pair::now);
+			if (it == std::ranges::end(OldIDs::kTable) || it->now != a_id) {
+				REX::FAIL("{}\n\nA function of the game has not been looked up for version 1.10.163: {}", m_name, a_id);
+			}
+			a_id = it->then;
+		}
 		if (std::to_underlying(m_format) < 5) {
 			if (m_v0.empty())
 				REX::FAIL("No Address Library has been loaded!"sv);
