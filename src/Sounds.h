@@ -11,7 +11,8 @@ namespace Sounds
 		kAll,     // somebody's last caps
 		kPot,     // the bets go together in the middle
 		kWon,     // the pot comes to the winner
-		kCard,    // a card is dealt, or turned over (only with Try::sounds 2)
+		kCard,    // a card lands on the table: dealt, turned over, thrown away (only with Try::sounds 2)
+		kShuffle, // all cards go back to the deck (only with 2)
 		kTap      // a finger on the wood: a check (only with 2)
 	};
 	void At(Kind a_kind, const RE::NiPoint3& a_where);

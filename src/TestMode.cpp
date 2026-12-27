@@ -10,6 +10,7 @@
 #include "Forms.h"
 #include "Glow.h"
 #include "Guests.h"
+#include "Mutants.h"
 #include "Places.h"
 #include "Platform.h"
 #include "Play.h"
@@ -17,6 +18,7 @@
 #include "Settings.h"
 #include "Sounds.h"
 #include "Strip.h"
+#include "Texts.h"
 #include "Workshop.h"
 
 #include <atomic>
@@ -1482,6 +1484,15 @@ namespace TestMode
 										return std::format("{:.1f}/{:.1f}", std::remainder(std::atan2(a_x, a_y) - t->data.angle.z - Places::Of(i).heading, 6.2831853f) * 57.29578f, std::asin(std::clamp(a_z, -1.0f, 1.0f)) * 57.29578f);
 									};
 									all += std::format(" {}:{}", i, points(m[0].x * 0.065f + m[1].x * 0.998f, m[0].y * 0.065f + m[1].y * 0.998f, m[0].z * 0.065f + m[1].z * 0.998f));  // its y is ahead, its x up
+									for (int o = 1; Mutants::Is(actor) && o < Poker::kSeats; ++o) {  // Strong: how many degrees to the left of his gaze everybody's face is (8 ahead of the bone in the head), the next on his left first
+										const auto other = Session::At((i + o) % Poker::kSeats);
+										const auto at = other && other->Get3D() ? other->Get3D()->GetObjectByName("HEAD") : nullptr;
+										if (at) {
+											const auto& n = at->world.rotate.entry;
+											const auto  d = at->world.translate + RE::NiPoint3(n[1].x, n[1].y, n[1].z) * 8.0f - head->world.translate;
+											all += std::format(" f{}={:.1f}", o, std::remainder(std::atan2(m[0].x * 0.065f + m[1].x * 0.998f, m[0].y * 0.065f + m[1].y * 0.998f) - std::atan2(d.x, d.y), 6.2831853f) * 57.29578f);
+										}
+									}
 								}
 							}
 							REX::INFO("GAZE {}{}", k, all);
@@ -1521,7 +1532,7 @@ namespace TestMode
 						}
 					}
 				});
-			} else if (what == "glance") {  // glance <place, -1 all> <whom, a place> <0 glance, 1 turn, 2 turn, and Strong stares every time>; whom -1: it is his turn
+			} else if (what == "glance") {  // glance <place, -1 all> <whom, a place> <0 glance, 1 turn, 2 turn, and Strong stares every time>; whom -1: it is his turn; 10 to 15: whoever sits in place 0 to 5, the player too
 				const auto v = Numbers(rest, 3);
 				ok = InGame([v]() {
 					Try::staresNow = v[2] > 1;
@@ -1531,7 +1542,7 @@ namespace TestMode
 					}
 					for (int i = 0; i < Poker::kSeats; ++i) {
 						if ((static_cast<int>(v[0]) == i || v[0] < 0) && i != static_cast<int>(v[1])) {
-							People::Look(i, Person(static_cast<std::size_t>(v[1])), v[2] > 0 ? People::How::kTurn : People::How::kGlance);
+							People::Look(i, v[1] >= 10.0f ? Session::At(static_cast<int>(v[1]) - 10) : Person(static_cast<std::size_t>(v[1])), v[2] > 0 ? People::How::kTurn : People::How::kGlance);
 						}
 					}
 				});
@@ -1759,8 +1770,13 @@ namespace TestMode
 						std::destroy_at(&event->strUserEvent);
 					});
 				}
-			} else if (what == "savesto") {  // savesto <folder>: from here on this game writes and reads its saves there and nowhere else; only in memory, no ini file is touched. For saves whose names the game chooses (exit saves)
-				ok = InGame([rest]() {
+			} else if (what == "savesto" || what == "texts") {  // savesto <folder>: from here on this game writes and reads its saves there and nowhere else; only in memory, no ini file is touched. For saves whose names the game chooses (exit saves)
+				ok = InGame([rest, texts = what == "texts"]() {
+					if (texts) {  // texts <file>: a translators' file, whatever the game's language
+						Strip::tellsSmall = true;
+						Texts::LoadFile(rest, "a test");
+						return;
+					}
 					std::error_code no;
 					const auto setting = RE::GetINISetting("SLocalSavePath:General");  // GetSaveDirectoryPath reads it anew each time (decompiled 2026-12-21): the documents' folder and this behind it
 					std::array<char, 1024> now{};
@@ -1776,7 +1792,7 @@ namespace TestMode
 					const auto text = static_cast<char*>(RE::malloc(way.size() + 1));
 					std::memcpy(text, way.c_str(), way.size() + 1);
 					setting->SetString(text);
-				}) && SavesApart(rest);
+				}) && (what == "texts" || SavesApart(rest));
 			} else if (what == "leave") {  // leave <desktop|menu>: the game's own "save and quit", what the pause menu does; only while the saves go to a folder of the test's own
 				ok = SavesApart("testsaves") && InGame([rest]() {
 					RE::BGSSaveLoadManager::GetSingleton()->QueueSaveLoadTask(rest == "menu" ? RE::BGSSaveLoadManager::QUEUED_TASK::kSaveAndQuit : RE::BGSSaveLoadManager::QUEUED_TASK::kSaveAndQuitToDesktop);

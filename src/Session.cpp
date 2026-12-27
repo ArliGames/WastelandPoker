@@ -11,6 +11,7 @@
 #include "Play.h"
 #include "Signs.h"
 #include "Sounds.h"
+#include "Texts.h"
 #include "Try.h"
 #include "TableTop.h"
 #include "Voices.h"
@@ -22,6 +23,7 @@ namespace Session
 {
 	using Poker::Event;
 	using Poker::Move;
+	using Texts::Id;
 
 	namespace
 	{
@@ -282,6 +284,8 @@ namespace Session
 			}
 		}
 
+		std::string Called(int a_place) { return Who(a_place) ? std::string(Who(a_place)->GetDisplayFullName()) : Texts::Say(Id::Somebody); }
+
 		// the camera: for how long this deserves a look at somebody, 0 not at all
 		float Look(const Event& a_event)
 		{
@@ -317,21 +321,30 @@ namespace Session
 				return;
 			}
 			const bool me = seat == g.player;
-			g.won.who = me ? "You win" : std::string(Who(seat)->GetDisplayFullName()) + " wins";
-			g.won.amount = a_event.amount;
-			g.won.each = a_event.to > 0;
+			const auto amount = Texts::Number(a_event.amount);
+			g.won.who = me ? Texts::Say(Id::BigYouWin, { { "amount", amount } }) : Texts::Say(Id::BigTheyWin, { { "name", Who(seat)->GetDisplayFullName() }, { "amount", amount } });
 			if (a_event.to > 0) {  // shared: one look and one message for all of them, not one after the other (cuts2, 2026-12-22: three of them, eight seconds)
-				std::vector<std::string> names;
+				bool                     hers = false;
+				std::vector<std::string> names;  // of the others
 				for (int i = 0; i < Poker::kSeats; ++i) {
 					if (a_event.to >> i & 1) {
-						names.insert(i == g.player ? names.begin() : names.end(), i == g.player || !Who(i) ? "You" : std::string(Who(i)->GetDisplayFullName()));
+						hers = hers || i == g.player;
+						if (i != g.player) {
+							names.push_back(Called(i));
+						}
 					}
 				}
-				const bool two = names.size() == 2 && names[0] != names[1];
-				constexpr const char* kMany[]{ "", "", "Two", "Three", "Four", "Five", "Six" };
-				g.won.who = (two ? names[0] + " and " + names[1] : std::string(kMany[std::min<std::size_t>(names.size(), 6)]) + " players") + " win";
+				const auto many = names.size() + (hers ? 1 : 0);
+				if (many == 2 && hers) {
+					g.won.who = Texts::Say(Id::BigYouShare, { { "name", names[0] }, { "amount", amount } });
+				} else if (many == 2 && names[0] != names[1]) {
+					g.won.who = Texts::Say(Id::BigTheyShare, { { "name", names[0] }, { "other", names[1] }, { "amount", amount } });
+				} else {
+					constexpr Id kMany[]{ Id::BigTwoShare, Id::BigThreeShare, Id::BigFourShare, Id::BigFiveShare, Id::BigSixShare };
+					g.won.who = Texts::Say(kMany[std::clamp<std::size_t>(many, 2, 6) - 2], { { "amount", amount } });
+				}
 			}
-			g.won.with = a_event.value ? Poker::WinName(a_event.value) : "";
+			g.won.with = a_event.value ? Texts::Hand(a_event.value, Texts::As::kWin) : "";
 			g.won.seen = (!me || People::Here(seat)) && Cuts::Winner(a_table, Who(seat), seat, g.player, kFor / g.speed);
 			REX::INFO("{}: {}", g.won.who, g.won.seen ? "seen from before the winner" : "the message only");
 			g.wonFor = kFor / g.speed;
@@ -589,48 +602,42 @@ namespace Session
 			}
 		}
 
-		std::string Called(int a_place) { return a_place == g.player ? "You" : Who(a_place) ? Who(a_place)->GetDisplayFullName() : "Somebody"; }
-
 		// what the strip says about it; nothing for what doesn't need words
 		std::string Words(const Event& a_event)
 		{
 			if (a_event.seat >= 0 && !g.chair[a_event.seat].in) {
 				return {};  // has left; the rules still fold his hand for him
 			}
-			const auto who = a_event.seat >= 0 ? Called(a_event.seat) : std::string{};
 			const bool me = a_event.seat == g.player;
-			const auto say = [&](const char* a_i, const char* a_he) { return who + " " + (me ? a_i : a_he); };
-			const auto hand = [&] {  // in the middle of a sentence: "two pair, nines and twos", "a straight to the king" (seen in a picture of Arli's, 2026-12-25)
-				auto name = Poker::HandName(a_event.value);
-				const bool one = name.starts_with("Pair") || name.starts_with("Straight") || name.starts_with("Flush") || name.starts_with("Full") || name.starts_with("Royal");
-				name[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(name[0])));
-				return (one ? "a " : "") + name;
+			const auto who = a_event.seat >= 0 ? Called(a_event.seat) : std::string{};
+			const auto say = [&](Id a_you, Id a_they, int a_amount = 0) {
+				return Texts::Say(me ? a_you : a_they, { { "name", who }, { "amount", std::to_string(a_amount) }, { "hand", a_event.value ? Texts::Hand(a_event.value, Texts::As::kSays) : "" } });
 			};
 			switch (a_event.type) {
 			case Event::kHandStart:
-				return std::format("Hand {}. Blinds {} and {}", a_event.amount, g.game.Now().small, g.game.Now().big);
+				return Texts::Say(Id::HandBegins, { { "number", std::to_string(a_event.amount) }, { "small", std::to_string(g.game.Now().small) }, { "big", std::to_string(g.game.Now().big) } });
 			case Event::kFold:
-				return say("fold", "folds");
+				return say(Id::YouFold, Id::TheyFold);
 			case Event::kCheck:
-				return say("check", "checks");
+				return say(Id::YouCheck, Id::TheyCheck);
 			case Event::kCall:
-				return a_event.allIn ? say("call, all in", "calls, all in") : say("call", "calls");
+				return a_event.allIn ? say(Id::YouCallAllIn, Id::TheyCallAllIn) : say(Id::YouCall, Id::TheyCall);
 			case Event::kBet:
-				return a_event.allIn ? say("are", "is") + std::format(" all in with {}", a_event.to) : say("bet", "bets") + std::format(" {}", a_event.to);
+				return a_event.allIn ? say(Id::YouAllIn, Id::TheyAllIn, a_event.to) : say(Id::YouBet, Id::TheyBet, a_event.to);
 			case Event::kRaise:
-				return a_event.allIn ? say("are", "is") + std::format(" all in with {}", a_event.to) : say("raise", "raises") + std::format(" to {}", a_event.to);
+				return a_event.allIn ? say(Id::YouAllIn, Id::TheyAllIn, a_event.to) : say(Id::YouRaise, Id::TheyRaise, a_event.to);
 			case Event::kShow:
-				return a_event.value ? say("have", "has") + " " + hand() : say("show", "shows");
+				return a_event.value ? say(Id::YouHave, Id::TheyHave) : say(Id::YouShow, Id::TheyShow);
 			case Event::kWin:
-				return say("win", "wins") + std::format(" {}", a_event.amount) + (a_event.value ? " with " + hand() : "");
+				return a_event.value ? say(Id::YouWinWith, Id::TheyWinWith, a_event.amount) : say(Id::YouWin, Id::TheyWin, a_event.amount);
 			case Event::kOut:
-				return me ? "You are out" : who + (a_event.amount > 0 ? " is out" : Try::backAtOnce ? " is broke" : " is broke and sits out");
+				return say(Id::YouOut, a_event.amount > 0 ? Id::TheyOut : Id::TheyBroke);
 			case Event::kBack:
-				return say("buy", "buys") + " back in";
+				return say(Id::YouBuyBack, Id::TheyBuyBack);
 			case Event::kJoin:
-				return me ? "You buy back in" : who + " sits down to play";
+				return say(Id::YouBuyBack, Id::TheySitDown);
 			case Event::kAdd:
-				return say("add", "adds") + std::format(" {} caps", a_event.amount);
+				return say(Id::YouAdd, Id::TheyAdd, a_event.amount);
 			default:
 				return {};
 			}
@@ -1020,7 +1027,7 @@ namespace Session
 			c.gone = here ? 0.0f : c.gone + a_seconds;
 			if (c.gone > 2.5f || (actor && actor->IsDead(true))) {
 				REX::INFO("{} has left the table", Name(i));
-				g.line = Called(i) + " leaves the table";
+				g.line = Texts::Say(Id::TheyLeave, { { "name", Called(i) } });
 				g.game.Leave(i);
 				People::Drop(i);
 				Guests::LetGo(actor);
@@ -1271,7 +1278,7 @@ namespace Session
 			if (!g.coming.empty() || (g.player >= 0 && g.result > 0)) {
 				if (!std::exchange(g.short_, true)) {
 					REX::INFO("too few to play: waits for {}", g.coming.empty() ? "the player to buy back in or get up" : std::format("{} on the way", g.coming.size()));
-					g.line = "Waiting for someone to sit down";
+					g.line = Texts::Say(Id::WaitingForSomeone);
 				}
 				return false;
 			}
@@ -1367,7 +1374,7 @@ namespace Session
 				c.goes = 0.0f;
 				if (const auto actor = Who(i); actor && !c.player) {
 					REX::INFO("{} is out, gets up and leaves the table", Name(i));
-					g.line = Called(i) + " leaves the table";
+					g.line = Texts::Say(Id::TheyLeave, { { "name", Called(i) } });
 					People::Leave(i);
 					Guests::LetGo(actor);
 					Gone(actor);
@@ -1384,7 +1391,7 @@ namespace Session
 			}
 			using Pile = TableTop::Pile;
 			if (l.what != TableTop::What::kCaps) {
-				Sounds::At(l.what == TableTop::What::kCard ? Sounds::Kind::kCard : Sounds::Kind::kTap, Places::ToWorld(g.at, g.turn, l.at));
+				Sounds::At(l.what == TableTop::What::kCard ? Sounds::Kind::kCard : l.what == TableTop::What::kShuffle ? Sounds::Kind::kShuffle : Sounds::Kind::kTap, Places::ToWorld(g.at, g.turn, l.at));
 				continue;
 			}
 			const bool last = l.pile == Pile::kBet && g.top.Amount(Pile::kBank, l.place) == 0;

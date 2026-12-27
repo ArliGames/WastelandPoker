@@ -9,9 +9,10 @@ namespace Sounds
 {
 	namespace
 	{
-		constexpr std::uint32_t kCapsDown = 0x0007FBB3, kCapsUp = 0x0007FBB2, kPaper = 0x001EC667, kPage = 0x001C9A7B, kClip = 0x001D3311, kBook = 0x001EC1D5;  // ITMBottlecapsDownx, ITMBottlecapsUpx, PHYPaperMagazineL, ITMNotePageTurn, PHYClipboardL, PHYPaperBookL
+		constexpr std::uint32_t kCapsDown = 0x0007FBB3, kCapsUp = 0x0007FBB2, kClip = 0x001D3311, kBook = 0x001EC1D5;  // ITMBottlecapsDownx, ITMBottlecapsUpx, PHYClipboardL, PHYPaperBookL
+		constexpr int kTossQuieter = 850, kShuffleQuieter = 800;  // about 3 dB under the caps of a call (Arli, 2026-12-27: "a slightly lower volume than the caps"); at 500 a toss was as loud as they are (sound5)
 		constexpr int kTapQuieter = 600;  // hundredths of a decibel; not heard in the game yet
-		std::array<std::pair<std::uint32_t, double>, 6> g_last{ { { kCapsDown, -9.0 }, { kCapsUp, -9.0 }, { kPaper, -9.0 }, { kPage, -9.0 }, { kClip, -9.0 }, { kBook, -9.0 } } };
+		std::array<std::pair<std::uint32_t, double>, 4> g_last{ { { kCapsDown, -9.0 }, { kCapsUp, -9.0 }, { kClip, -9.0 }, { kBook, -9.0 } } };
 
 		bool Heard(RE::BGSSoundDescriptorForm* a_form, std::uint32_t a_which, const RE::NiPoint3& a_where, int a_quieter, float a_pitch, bool a_tell = true)
 		{
@@ -31,6 +32,14 @@ namespace Sounds
 				REX::INFO("sound {:08X}, {:.1f} dB quieter, pitch {:.3f}{}", a_which, a_quieter / 100.0f, a_pitch, plays ? "" : ": it doesn't play");
 			}
 			return plays;
+		}
+
+		// Arli's own recordings (tools\sound\cards.py): any of ten tosses for one card, any of four pieces of the shuffle for all of them. Two cards may land at almost the same moment, so nothing is left out here
+		void Cards(std::uint32_t a_which, const RE::NiPoint3& a_where, int a_quieter)
+		{
+			static std::mt19937 dice{ std::random_device{}() };
+			std::uniform_real_distribution<float> pitch(0.95f, 1.06f), softer(0.0f, 200.0f);
+			Heard(Forms::Find<RE::BGSSoundDescriptorForm>(a_which), a_which, a_where, a_quieter + static_cast<int>(softer(dice)), pitch(dice));
 		}
 
 		// Arli's own recording: one file for each tap of the finger, any of six; the two of one check differ a little too, as in the recording: the second is softer
@@ -71,7 +80,6 @@ namespace Sounds
 			return;
 		}
 		// Measured from the playing camera (sound3, 2026-12-21, tools\sound\heard.py): the game's coins (PHYCoinLSD, PHYCoinHSD) can't be heard from there even at full level, these can: the quietest is about 13 dB over the background
-		static bool other = false;
 		switch (a_kind) {
 		case Kind::kLittle:
 			Play(kCapsDown, a_where, 1900, 1.15f);
@@ -89,9 +97,14 @@ namespace Sounds
 			Play(kCapsUp, a_where, 1000);
 			break;
 		case Kind::kCard:
+			// Until build 57 two of the game's sounds took turns, one of them the turning of a page; in build 58 only its short tap of paper (PHYPaperMagazineL, 1EC667)
 			if (way == 2) {
-				other = !other;
-				Play(other ? kPaper : kPage, a_where, other ? 0 : 500);
+				Cards(Forms::kTossSound, a_where, kTossQuieter);
+			}
+			break;
+		case Kind::kShuffle:
+			if (way == 2) {
+				Cards(Forms::kShuffleSound, a_where, kShuffleQuieter);
 			}
 			break;
 		case Kind::kTap:

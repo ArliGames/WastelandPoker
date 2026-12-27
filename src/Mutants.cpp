@@ -20,10 +20,11 @@ namespace Mutants
 			const char* name;
 			float       seconds;
 		};
-		constexpr Movement kMovements[]{ { "Tap", 2.6f }, { "Push", 4.2f }, { "Win", 6.0f }, { "Sulk", 6.0f }, { "Scratch", 6.8f }, { "Stare1", 9.0f }, { "Stare2", 9.0f }, { "Stare3", 9.0f }, { "Stare4", 9.0f }, { "Stare5", 9.0f } };
+		constexpr Movement kMovements[]{ { "Tap", 2.6f }, { "Push", 4.2f }, { "Win", 6.0f }, { "Sulk", 6.0f }, { "Scratch", 6.8f }, { "Stare1", 9.0f }, { "Stare2", 9.0f }, { "Stare3", 9.0f }, { "Stare4", 9.0f }, { "Stare5", 9.0f },
+			{ "Stare1In", 9.0f }, { "Stare1Back", 9.0f }, { "Stare5In", 9.0f }, { "Stare5Back", 9.0f } };
 		// While a clip gives way to the next, the game begins it anew, and a quarter of its first half second shows through: a clip has to end in the pose it began with, or he jerks towards that one (stage178, stage179)
 		constexpr float    kSits = 40.0f, kOver = 1.0f, kBlends = 0.55f;
-		constexpr float    kStill[]{ 1.4f, 1.5f, 1.5f, 1.3f, 1.3f, 1.3f, 1.3f, 1.3f, 1.3f, 1.3f };  // how long nothing moves at the end: there the way of sitting comes back in. Not later than a second before the end, or the game is quicker (strong8)
+		constexpr float    kStill[]{ 1.4f, 1.5f, 1.5f, 1.3f, 1.3f, 1.3f, 1.3f, 1.3f, 1.3f, 1.3f, 1.3f, 1.3f, 1.3f, 1.3f };  // how long nothing moves at the end: there the way of sitting comes back in. Not later than a second before the end, or the game is quicker (strong8)
 
 		struct Mutant
 		{
@@ -40,6 +41,30 @@ namespace Mutants
 		float Between(float a_low, float a_high) { return std::uniform_real_distribution<float>(a_low, a_high)(g_random); }
 
 		bool Staring(const Mutant& m) { return m.does >= What::kStare; }
+
+		// Which of the stares at somebody beside him: leaning on the table or leaning back moves their face by 20 degrees for him, and one stare for all looked past it at the middle of the head (Arli, 2026-12-27).
+		// The angles to his left are those of strong.py's STARES, his head is where it is in the middle of a stare
+		struct Beside
+		{
+			int   movement;  // counted from kStare
+			float faces;
+		};
+		constexpr Beside kLeft[]{ { 5, 44.4f }, { 0, 51.5f }, { 6, 59.6f } }, kRight[]{ { 7, -49.1f }, { 4, -54.4f }, { 8, -68.2f } };
+
+		int Which(RE::Actor* a_actor, int a_chair, const RE::NiPoint3& a_face)
+		{
+			if (a_chair != 1 && a_chair != 5) {
+				return a_chair - 1;
+			}
+			const bool  left = a_chair == 1;
+			const float s = std::sin(a_actor->data.angle.z), c = std::cos(a_actor->data.angle.z);
+			const auto  d = a_face - a_actor->data.location;
+			const float right = d.x * c - d.y * s - (left ? -9.0f : 6.0f), ahead = d.x * s + d.y * c - 20.0f;
+			const float is = std::atan2(-right, ahead) * 57.29578f;
+			const auto  best = std::ranges::min_element(left ? kLeft : kRight, {}, [&](const Beside& b) { return std::abs(b.faces - is); });
+			REX::INFO("their face is {:.0f} degrees to his left: the stare for {:.0f}", is, best->faces);
+			return best->movement;
+		}
 
 		bool Play(Mutant& m, RE::Actor* a_actor, What a_what)  // kNothing: the way of sitting
 		{
@@ -130,7 +155,7 @@ namespace Mutants
 
 	float StaresFor(int a_place) { return Staring(g_mutants[a_place]) ? std::max(0.01f, g_mutants[a_place].left) : 0.0f; }
 
-	bool Stares(int a_place, int a_chair)
+	bool Stares(int a_place, int a_chair, const RE::NiPoint3& a_face)
 	{
 		auto&      m = g_mutants[a_place];
 		const auto actor = Engine::AsActor(m.who);
@@ -138,7 +163,7 @@ namespace Mutants
 			return false;
 		}
 		m.calm = std::max(m.calm, 15.0f);
-		return Play(m, actor, static_cast<What>(static_cast<int>(What::kStare) + a_chair - 1));
+		return Play(m, actor, static_cast<What>(static_cast<int>(What::kStare) + Which(actor, a_chair, a_face)));
 	}
 
 	void Update(float a_seconds)

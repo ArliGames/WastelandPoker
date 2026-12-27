@@ -51,6 +51,7 @@ namespace
 		return made ? static_cast<RE::NiAVObject*>(made) : nullptr;  // a copy of what it was made from
 	}
 
+	constexpr float kSlap = 0.13f;  // so long before a card lies its sound begins: 55 ms of the card on its way are in every file (LEAD in tools\sound\cards.py), the game takes about 90 ms until it is heard (sound5, 2026-12-27), a picture about 15
 	constexpr float kTop = 56.5f, kPi = 3.14159265f, kCardLong = 7.7f, kChip = 0.36f, kUnder = 3.5f;  // kUnder: a heap that far down is out of sight in the wood
 
 	// Caps lie in loose heaps, dropped with physics in Blender (tools\cards\cap_heaps): one whole shape for each size, standing on the wood. How many caps each slot shows; make_table.py has the same
@@ -535,7 +536,7 @@ void TableTop::Deal(int a_place, int a_index, Poker::Card a_card, float a_delay,
 	_real[a_place][a_index] = a_card;
 	_up[a_place] = false;
 	_peek[a_place] = 0.0f;
-	_landings.push_back({ a_delay + 0.36f, Pile::kBet, a_place, 0, to.at, What::kCard });
+	_landings.push_back({ a_delay + 0.36f - kSlap, Pile::kBet, a_place, 0, to.at, What::kCard });
 }
 
 void TableTop::Taps(int a_place, bool a_robot)
@@ -557,7 +558,7 @@ void TableTop::Board(int a_index, Poker::Card a_card, float a_delay)
 	from.roll = kPi;
 	Put(a_card, from);
 	Move(a_card, BoardAt(a_index), 0.5f, a_delay, 4.5f);
-	_landings.push_back({ a_delay + 0.48f, Pile::kPot, 0, 0, BoardAt(a_index).at, What::kCard });
+	_landings.push_back({ a_delay + 0.48f - kSlap, Pile::kPot, 0, 0, BoardAt(a_index).at, What::kCard });
 	_board[a_index] = a_card;
 }
 
@@ -568,7 +569,6 @@ void TableTop::Show(int a_place, float a_delay)
 	}
 	_up[a_place] = true;
 	_peek[a_place] = 0.0f;
-	_landings.push_back({ a_delay + 0.45f, Pile::kBet, a_place, 0, CardAt(a_place, 0, true).at, What::kCard });
 	for (int i = 0; i < 2; ++i) {
 		if (const int decoy = _hole[a_place][i], real = _real[a_place][i]; decoy >= 0 && real >= 0 && real != decoy) {  // face down still: the real one takes its place, the same back
 			Put(real, _pieces[decoy].now);
@@ -576,7 +576,10 @@ void TableTop::Show(int a_place, float a_delay)
 			_hole[a_place][i] = real;
 		}
 		if (_hole[a_place][i] >= 0) {
-			Move(_hole[a_place][i], CardAt(a_place, i, true), 0.45f, a_delay + 0.12f * static_cast<float>(i), 5.0f);
+			const auto to = CardAt(a_place, i, true);
+			const float delay = a_delay + 0.12f * static_cast<float>(i);
+			Move(_hole[a_place][i], to, 0.45f, delay, 5.0f);
+			_landings.push_back({ delay + 0.43f - kSlap, Pile::kBet, a_place, 0, to.at, What::kCard });
 		}
 	}
 }
@@ -588,7 +591,9 @@ void TableTop::Fold(int a_place, float a_delay)
 			auto to = InFront(24.0f, 0.5f, 0.05f + 0.07f * static_cast<float>(_thrown), 0.35f * static_cast<float>(_thrown % 5 - 2) + 0.2f);
 			to.at.x += 0.5f * static_cast<float>(_thrown % 3 - 1);
 			to.roll = kPi;
-			Move(_hole[a_place][i], to, 0.5f, a_delay + 0.08f * static_cast<float>(i), 0.8f);
+			const float delay = a_delay + 0.08f * static_cast<float>(i);
+			Move(_hole[a_place][i], to, 0.5f, delay, 0.8f);
+			_landings.push_back({ delay + 0.47f - kSlap, Pile::kPot, 0, 0, to.at, What::kCard });
 			_hole[a_place][i] = -1;
 			++_thrown;
 		}
@@ -608,6 +613,9 @@ void TableTop::Gather()
 			Move(i, to, 0.45f, delay, 1.5f, true);
 			delay += 0.02f;
 		}
+	}
+	if (delay > 0.0f) {  // only when there were cards on the table: not before the first hand
+		_landings.push_back({ 0.02f, Pile::kPot, 0, 0, to.at, What::kShuffle });
 	}
 	for (auto& h : _hole) {
 		h = { -1, -1 };

@@ -12,6 +12,7 @@
 #include "Session.h"
 #include "Settings.h"
 #include "Strip.h"
+#include "Texts.h"
 #include "TestMode.h"
 #include "Try.h"
 #include "Workshop.h"
@@ -87,6 +88,7 @@ namespace
 				TestMode::DataReady();
 				break;
 			}
+			Texts::Load();
 			Strip::Register();
 			Settings::Register();
 			TestMode::DataReady();

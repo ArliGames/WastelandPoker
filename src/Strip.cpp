@@ -1,5 +1,6 @@
 #include "Strip.h"
 #include "Settings.h"
+#include "Texts.h"
 #include "Try.h"
 #include "Scaleform/G/GFx_Viewport.h"
 
@@ -38,22 +39,21 @@ namespace Strip
 		constexpr double kListX = 981.0, kListY = 84.0, kListWide = 284.0, kListRow = 39.5, kListHead = 27.0, kListHigh = 26.0 + 10.0 * kListRow + 8.0, kListCard = 24.0, kListCardHigh = 34.0, kListDim = 0.42, kListRest = 0.45;
 		struct ListLine
 		{
-			const char*           name;
 			std::array<int, 5>    cards;  // rank + 13 * suit, clubs diamonds hearts spades
 			int                   count;  // so many of them make the hand, the others are only there
 		};
 		constexpr int      C(int a_rank, int a_suit) { return a_rank - 2 + 13 * a_suit; }
 		constexpr ListLine kList[Poker::kLines]{  // as Poker::LineOf counts, the weakest first
-			{ "High card", { C(14, 0), C(12, 1), C(9, 3), C(6, 2), C(3, 0) }, 1 },
-			{ "Pair", { C(14, 3), C(14, 1), C(9, 0), C(6, 2), C(2, 3) }, 2 },
-			{ "Two pair", { C(11, 2), C(11, 3), C(6, 1), C(6, 0), C(14, 3) }, 4 },
-			{ "Three of a kind", { C(8, 0), C(8, 2), C(8, 3), C(13, 1), C(3, 3) }, 3 },
-			{ "Straight", { C(10, 0), C(9, 1), C(8, 3), C(7, 2), C(6, 0) }, 5 },
-			{ "Flush", { C(14, 1), C(11, 1), C(8, 1), C(5, 1), C(2, 1) }, 5 },
-			{ "Full house", { C(13, 3), C(13, 1), C(13, 2), C(4, 0), C(4, 2) }, 5 },
-			{ "Four of a kind", { C(12, 3), C(12, 2), C(12, 0), C(12, 1), C(7, 0) }, 4 },
-			{ "Straight flush", { C(9, 3), C(8, 3), C(7, 3), C(6, 3), C(5, 3) }, 5 },
-			{ "Royal flush", { C(14, 2), C(13, 2), C(12, 2), C(11, 2), C(10, 2) }, 5 }
+			{ { C(14, 0), C(12, 1), C(9, 3), C(6, 2), C(3, 0) }, 1 },
+			{ { C(14, 3), C(14, 1), C(9, 0), C(6, 2), C(2, 3) }, 2 },
+			{ { C(11, 2), C(11, 3), C(6, 1), C(6, 0), C(14, 3) }, 4 },
+			{ { C(8, 0), C(8, 2), C(8, 3), C(13, 1), C(3, 3) }, 3 },
+			{ { C(10, 0), C(9, 1), C(8, 3), C(7, 2), C(6, 0) }, 5 },
+			{ { C(14, 1), C(11, 1), C(8, 1), C(5, 1), C(2, 1) }, 5 },
+			{ { C(13, 3), C(13, 1), C(13, 2), C(4, 0), C(4, 2) }, 5 },
+			{ { C(12, 3), C(12, 2), C(12, 0), C(12, 1), C(7, 0) }, 4 },
+			{ { C(9, 3), C(8, 3), C(7, 3), C(6, 3), C(5, 3) }, 5 },
+			{ { C(14, 2), C(13, 2), C(12, 2), C(11, 2), C(10, 2) }, 5 }
 		};
 		constexpr const char* kRanks[]{ "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A" };
 		constexpr double kWonTop = 24.0, kWonWho = 36.0, kWonWith = 24.0, kWonPad = 30.0, kWonComes = 0.25;  // the message about the winner, in the middle at the top; seconds until it is there
@@ -134,6 +134,31 @@ namespace Strip
 			a_text.SetMember("defaultTextFormat", format);  // before the text: it decides how the text looks
 			a_text.SetMember("text", Value(""));
 			return Add(a_parent, a_text);
+		}
+
+		// Other languages need longer words than English (Texts.h): what is wider than its place is drawn smaller, on the same base line. English fits everywhere and is drawn as ever
+		void Scale(Value& a_text, double a_part, double a_base)
+		{
+			const double was = Number(a_text, "scaleX");
+			if (was > 0.0 && std::abs(was - a_part) > 0.0005) {
+				a_text.SetMember("y", Value(a_base - (a_base - Number(a_text, "y")) * a_part / was));
+				a_text.SetMember("scaleX", Value(a_part));
+				a_text.SetMember("scaleY", Value(a_part));
+				if (tellsSmall && a_part < 1.0) {
+					Value text;
+					a_text.GetMember("text", &text);
+					REX::INFO("strip: {:.2f} of its size: \"{}\"", a_part, text.IsString() ? text.GetString() : "");
+				}
+			}
+		}
+
+		double Part(double a_wide, double a_room) { return a_wide > a_room ? std::max(a_room / a_wide, 0.4) : 1.0; }
+
+		double Fit(Value& a_text, double a_room, double a_base)  // how wide it is then
+		{
+			const double wide = Number(a_text, "textWidth"), part = Part(wide, a_room);
+			Scale(a_text, part, a_base);
+			return wide * part;
 		}
 
 		Outline Box(double a_x, double a_y, double a_wide, double a_high)
@@ -343,24 +368,24 @@ namespace Strip
 					ok = AddShape(movie, whole, cards[i].suit, {}) && ok;
 					ok = AddText(movie, whole, cards[i].rank, bold, 27.0, x + 6.0, kCardY + 26.0, 40.0) && ok;
 				}
-				ok = AddText(movie, whole, line, bold, kLineSize, at.textX, at.lineBase, at.right - at.textX) && ok;
+				ok = AddText(movie, whole, line, bold, kLineSize, at.textX, at.lineBase, 1270.0 - at.textX) && ok;
 				for (int i = 0; i < 3; ++i) {
-					ok = AddText(movie, whole, facts[i], bold, kFactSize, at.textX + i * at.factStep, at.factBase, at.factStep * 1.6) && ok;
+					ok = AddText(movie, whole, facts[i], bold, kFactSize, at.textX + i * at.factStep, at.factBase, 420.0) && ok;
 				}
 				pad = Gamepad();
 				ok = AddShape(movie, whole, tab, {}) && AddShape(movie, whole, hasTab, {}) && ok;
-				ok = AddText(movie, whole, has, bold, kTabSize, at.left + kTabPad, at.tabBase, 320.0) && ok;
+				ok = AddText(movie, whole, has, bold, kTabSize, at.left + kTabPad, at.tabBase, 560.0) && ok;
 				for (auto& h : looks) {
-					ok = AddText(movie, whole, h.glyph, pad ? "$Controller_Buttons" : bold, pad ? kTabGlyph : kTabSize, at.left, at.tabBase, 90.0) && ok;
-					ok = AddText(movie, whole, h.label, bold, kTabSize, at.left, at.tabBase, 120.0) && ok;
+					ok = AddText(movie, whole, h.glyph, pad ? "$Controller_Buttons" : bold, pad ? kTabGlyph : kTabSize, at.left, at.tabBase, 260.0) && ok;
+					ok = AddText(movie, whole, h.label, bold, kTabSize, at.left, at.tabBase, 260.0) && ok;
 				}
 				for (auto& h : hints) {
-					ok = AddText(movie, whole, h.glyph, pad ? "$Controller_Buttons" : bold, pad ? kHintGlyph : kHintSize, at.left, at.hintBase, 90.0) && ok;
-					ok = AddText(movie, whole, h.label, bold, kHintSize, at.left, at.hintBase, 300.0) && ok;
+					ok = AddText(movie, whole, h.glyph, pad ? "$Controller_Buttons" : bold, pad ? kHintGlyph : kHintSize, at.left, at.hintBase, 260.0) && ok;
+					ok = AddText(movie, whole, h.label, bold, kHintSize, at.left, at.hintBase, 400.0) && ok;
 				}
 				movie.CreateObject(&won, "flash.display.Sprite");
 				ok = won.IsObject() && Add(menuObj, won) && AddShape(movie, won, wonBox, {}) && AddShape(movie, won, wonEdge, {}) && ok;
-				ok = AddText(movie, won, wonWho, bold, kWonWho, 0.0, kWonTop + 35.0, 1100.0) && AddText(movie, won, wonWith, bold, kWonWith, 0.0, kWonTop + 66.0, 1100.0) && ok;
+				ok = AddText(movie, won, wonWho, bold, kWonWho, 0.0, kWonTop + 35.0, 1260.0) && AddText(movie, won, wonWith, bold, kWonWith, 0.0, kWonTop + 66.0, 1260.0) && ok;
 				won.SetMember("visible", Value(false));
 				ok = (!Try::list || DrawList(movie, bold)) && ok;
 				Refresh();
@@ -384,9 +409,12 @@ namespace Strip
 				bool ok = AddShape(a_movie, sheet, sheetBack, {}) && Fill(sheetBack, { Box(kListX, kListY, kListWide, kListHigh) }, 0x000000, 0.6);
 				Value lines;
 				ok = AddShape(a_movie, sheet, lines, { Line(kListX, kListX + kListWide, kListY, 1), Line(kListX, kListX + kListWide, kListY + kListHigh, -1) }) && ok;
-				ok = AddText(a_movie, sheet, sheetSays, a_font, 13.0, kListX + 12.0, kListY + 20.0, 240.0) && ok;
-				sheetSays.SetMember("text", Value("STRONGEST FIRST"));
+				ok = AddText(a_movie, sheet, sheetSays, a_font, 13.0, kListX + 12.0, kListY + 20.0, 270.0) && ok;
+				const auto title = Texts::Say(Texts::Id::ListTitle);
+				sheetSays.SetMember("text", Value(title.c_str()));
+				Fit(sheetSays, kListWide - 24.0, kListY + 20.0);
 				sheetSays.SetMember("alpha", Value(0.75));
+				double small = 1.0;  // the names all have one size
 				for (int k = 0; k < Poker::kLines; ++k) {
 					auto&        r = rows[k];
 					const auto&  l = kList[k];
@@ -394,13 +422,18 @@ namespace Strip
 					a_movie.CreateObject(&r.holder, "flash.display.Sprite");
 					ok = r.holder.IsObject() && Add(sheet, r.holder) && AddShape(a_movie, r.holder, r.lit, { Box(kListX + 4.0, top, kListWide - 8.0, kListRow - 1.0) }) && ok;
 					ok = AddShape(a_movie, r.holder, r.main, {}) && AddShape(a_movie, r.holder, r.rest, {}) && ok;
-					ok = AddText(a_movie, r.holder, r.name, a_font, 18.0, kListX + 12.0, top + kListRow * 0.5 + 6.0, 150.0) && ok;
-					r.name.SetMember("text", Value(l.name));
+					ok = AddText(a_movie, r.holder, r.name, a_font, 18.0, kListX + 12.0, top + kListRow * 0.5 + 6.0, 270.0) && ok;
+					const auto name = Texts::HandKind(k);
+					r.name.SetMember("text", Value(name.c_str()));
+					small = std::min(small, Part(Number(r.name, "textWidth"), CardLeft(0) - 4.0 - (kListX + 12.0)));
 					for (int i = 0; i < 5; ++i) {
 						ok = AddText(a_movie, r.holder, r.rank[i], a_font, kListCardHigh * 0.44, 0.0, top + (kListRow - 1.0 - kListCardHigh) * 0.5 + kListCardHigh * 0.47, kListCard + 8.0) && ok;
 						r.rank[i].SetMember("text", Value(kRanks[l.cards[i] % 13]));
 						r.rank[i].SetMember("x", Value(CardLeft(i) + (kListCard - Number(r.rank[i], "textWidth")) * 0.5 - kGutter));
 					}
+				}
+				for (int k = 0; k < Poker::kLines; ++k) {
+					Scale(rows[k].name, small, RowTop(k) + kListRow * 0.5 + 6.0);
 				}
 				sheet.SetMember("visible", Value(false));
 				return ok;
@@ -457,7 +490,7 @@ namespace Strip
 				wonWho.SetMember("text", Value(view.won.who.c_str()));
 				wonWith.SetMember("text", Value(view.won.with.c_str()));
 				wonWith.SetMember("visible", Value(with));
-				const double who = Number(wonWho, "textWidth"), hand = with ? Number(wonWith, "textWidth") : 0.0;
+				const double who = Fit(wonWho, 1160.0, kWonTop + 35.0), hand = with ? Fit(wonWith, 1160.0, kWonTop + 66.0) : 0.0;
 				const double wide = std::max(who, hand) + 2.0 * kWonPad, high = with ? 80.0 : 48.0, left = 640.0 - wide * 0.5;
 				wonWho.SetMember("x", Value(640.0 - who * 0.5 - kGutter));
 				wonWith.SetMember("x", Value(640.0 - hand * 0.5 - kGutter));
@@ -493,9 +526,8 @@ namespace Strip
 					}
 				}
 				line.SetMember("text", Value(view.line.c_str()));
-				for (int i = 0; i < 3; ++i) {
-					facts[i].SetMember("text", Value(view.facts[i].c_str()));
-				}
+				Fit(line, at.right - 12.0 - at.textX, at.lineBase);
+				RefreshFacts();
 				if (const bool now = Gamepad(); now != pad) {
 					pad = now;
 					for (auto& h : hints) {  // another font for the buttons
@@ -531,15 +563,32 @@ namespace Strip
 						width += glyph[i] + kHintGap + label[i] + kHintSpace;
 					}
 				}
-				double x = (at.left + at.right - width + kHintSpace) * 0.5;
+				const double part = Part(width - kHintSpace, at.right - at.left - 20.0);  // all of them alike
+				double       x = (at.left + at.right - (width - kHintSpace) * part) * 0.5;
 				for (int i = 0; i < 4; ++i) {
 					if (!view.buttons[i].does.empty()) {
-						hints[i].glyph.SetMember("x", Value(x - kGutter));
-						hints[i].label.SetMember("x", Value(x + glyph[i] + kHintGap - kGutter));
-						x += glyph[i] + kHintGap + label[i] + kHintSpace;
+						Scale(hints[i].glyph, part, at.hintBase);
+						Scale(hints[i].label, part, at.hintBase);
+						hints[i].glyph.SetMember("x", Value(x - kGutter * part));
+						hints[i].label.SetMember("x", Value(x + (glyph[i] + kHintGap - kGutter) * part));
+						x += (glyph[i] + kHintGap + label[i] + kHintSpace) * part;
 					}
 				}
-				double left = at.right - kTabPad;  // from the right end
+				double all = -kHintSpace * 0.7;
+				for (int i = 0; i < 4; ++i) {
+					if (const auto& b = view.looks[i]; !b.does.empty()) {
+						looks[i].glyph.SetMember("text", Value(pad ? b.pad : b.key));
+						looks[i].label.SetMember("text", Value(b.does.c_str()));
+						all += Number(looks[i].label, "textWidth") + kHintGap + Number(looks[i].glyph, "textWidth") + kHintSpace * 0.7;
+					}
+				}
+				const bool says = !view.has.empty() && !slim;  // what she has, at the left end. Both tabs share the strip's width
+				if (says) {
+					has.SetMember("text", Value(view.has.c_str()));
+					all = std::max(all, 0.0) + Number(has, "textWidth") + 2.0 * kTabPad + 2.0;
+				}
+				const double small = Part(all, at.right - at.left - 2.0 * kTabPad);
+				double       left = at.right - kTabPad;  // from the right end
 				for (int i = 3; i >= 0; --i) {
 					const auto& b = view.looks[i];
 					auto&       h = looks[i];
@@ -547,31 +596,61 @@ namespace Strip
 					h.glyph.SetMember("visible", Value(there));
 					h.label.SetMember("visible", Value(there));
 					if (there) {
-						h.glyph.SetMember("text", Value(pad ? b.pad : b.key));
-						h.label.SetMember("text", Value(b.does.c_str()));
-						left -= Number(h.label, "textWidth");
-						h.label.SetMember("x", Value(left - kGutter));
-						left -= kHintGap + Number(h.glyph, "textWidth");
-						h.glyph.SetMember("x", Value(left - kGutter));
-						left -= kHintSpace * 0.7;
+						Scale(h.glyph, small, at.tabBase);
+						Scale(h.label, small, at.tabBase);
+						left -= Number(h.label, "textWidth") * small;
+						h.label.SetMember("x", Value(left - kGutter * small));
+						left -= (kHintGap + Number(h.glyph, "textWidth")) * small;
+						h.glyph.SetMember("x", Value(left - kGutter * small));
+						left -= kHintSpace * 0.7 * small;
 					}
 				}
 				const bool any = left < at.right - kTabPad;
 				tab.SetMember("visible", Value(any));
 				tabLeft = at.right;
 				if (any) {
-					left += kHintSpace * 0.7 - kTabPad;
+					left += kHintSpace * 0.7 * small - kTabPad;
 					tabLeft = left;
 					Fill(tab, { Box(left, at.tabTop, at.right - left, at.top - 2.0 - at.tabTop) }, 0x000000, 0.5);
 				}
-				const bool says = !view.has.empty() && !slim;  // what she has, at the left end
 				has.SetMember("visible", Value(says));
 				hasTab.SetMember("visible", Value(says));
 				hasRight = at.left;
 				if (says) {
-					has.SetMember("text", Value(view.has.c_str()));
-					hasRight = at.left + 2.0 * kTabPad + Number(has, "textWidth");
+					Scale(has, small, at.tabBase);
+					hasRight = at.left + 2.0 * kTabPad + Number(has, "textWidth") * small;
 					Fill(hasTab, { Box(at.left, at.tabTop, hasRight - at.left, at.top - 2.0 - at.tabTop) }, 0x000000, 0.5);
+				}
+			}
+
+			// three columns; words that don't fit into them stand side by side over the whole width instead, and smaller if they have to
+			void RefreshFacts()
+			{
+				std::array<double, 3> wide{};
+				double                all = 0.0;
+				int                   many = 0;
+				bool                  fits = true;
+				for (int i = 2, next = -1; i >= 0; --i) {
+					facts[i].SetMember("text", Value(view.facts[i].c_str()));
+					if (view.facts[i].empty()) {
+						continue;
+					}
+					wide[i] = Number(facts[i], "textWidth");
+					const double end = next < 0 ? at.right - 4.0 : at.textX + next * at.factStep - 6.0;
+					fits = fits && at.textX + i * at.factStep + wide[i] <= end;
+					all += wide[i];
+					next = i;
+					++many;
+				}
+				const double room = at.right - 14.0 - at.textX, least = 16.0;
+				const double part = fits ? 1.0 : Part(all, room - least * (many - 1)), gap = many > 1 ? (room - all * part) / (many - 1) : 0.0;
+				double       x = at.textX;
+				for (int i = 0; i < 3; ++i) {
+					if (!view.facts[i].empty()) {
+						Scale(facts[i], part, at.factBase);
+						facts[i].SetMember("x", Value((fits ? at.textX + i * at.factStep : x) - kGutter * part));
+						x += wide[i] * part + gap;
+					}
 				}
 			}
 

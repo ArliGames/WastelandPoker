@@ -12,6 +12,7 @@
 #include "Session.h"
 #include "Settings.h"
 #include "Strip.h"
+#include "Texts.h"
 #include "Try.h"
 
 #include <mutex>
@@ -21,6 +22,9 @@ namespace Play
 {
 	namespace
 	{
+		using Texts::Id;
+		using Texts::Say;
+
 		enum class Key
 		{
 			kNone = -1,
@@ -323,7 +327,7 @@ namespace Play
 			if (g_uses > 1.2f) {
 				g_uses = -1.0f;
 				REX::INFO("no way to the chair");
-				RE::SendHUDMessage::ShowHUDMessage("There isn't enough room behind this chair to sit down.", nullptr, false, false);
+				RE::SendHUDMessage::ShowHUDMessage(Say(Id::NoteNoRoom).c_str(), nullptr, false, false);
 			}
 		}
 
@@ -357,7 +361,7 @@ namespace Play
 			int found = 0;
 			for (void* const handler : { static_cast<void*>(pc->movementHandler), static_cast<void*>(pc->sprintHandler), static_cast<void*>(pc->autoMoveHandler), static_cast<void*>(pc->jumpHandler),
 					 static_cast<void*>(pc->sneakHandler), static_cast<void*>(pc->attackHandler), static_cast<void*>(pc->meleeThrowHandler), static_cast<void*>(pc->readyWeaponHandler),
-					 static_cast<void*>(pc->activateHandler) }) {
+					 static_cast<void*>(pc->activateHandler), static_cast<void*>(pc->runHandler), static_cast<void*>(pc->toggleRunHandler) }) {  // these get every key before our buttons do, and keep their own: C is "Run" in the game, so more caps couldn't be asked for (Hermisky on Nexus, 2026-12-27; since build 27)
 				if (handler && *reinterpret_cast<void**>(static_cast<std::byte*>(handler) + 0x10) == &pc->data) {  // a player's handler points back at the controls: only touched if it does
 					reinterpret_cast<RE::BSInputEventUser*>(handler)->inputEventHandlingEnabled = a_on;
 					++found;
@@ -366,7 +370,7 @@ namespace Play
 			pc->data.moveInputVec = { 0.0f, 0.0f };
 			pc->data.autoMove = false;
 			off = !a_on;
-			REX::INFO("walking and fighting {} ({} of 9)", a_on ? "on" : "off", found);
+			REX::INFO("walking and fighting {} ({} of 11)", a_on ? "on" : "off", found);
 		}
 
 		void Sound(const char* a_name) { RE::UIUtils::PlayMenuSound(a_name); }
@@ -388,20 +392,9 @@ namespace Play
 			}
 		}
 
-		std::string Dots(int a_number)  // 1,480
-		{
-			std::string s = std::to_string(a_number);
-			for (int i = static_cast<int>(s.size()) - 3; i > 0; i -= 3) {
-				s.insert(static_cast<std::size_t>(i), ",");
-			}
-			return s;
-		}
+		std::string With(Id a_id, int a_amount) { return Say(a_id, { { "amount", Texts::Number(a_amount) } }); }
 
-		const char* Ordinal(int a_place)
-		{
-			constexpr const char* names[]{ "", "first", "second", "third", "fourth", "fifth", "sixth" };
-			return names[std::clamp(a_place, 0, 6)];
-		}
+		std::string Seated(int a_here, int a_all) { return Say(Id::FactSeated, { { "here", std::to_string(a_here) }, { "all", std::to_string(a_all) } }); }
 
 		// ---------------------------------------------------------------- steps
 
@@ -482,7 +475,7 @@ namespace Play
 			const auto& rules = Session::Rules();
 			const int   entrants = rules.Entrants(), me = Session::PlayerPlace();
 			g.place = a_place;
-			REX::INFO("the player finishes {} of {}", Ordinal(a_place), entrants);
+			REX::INFO("the player finishes: place {} of {}", a_place, entrants);
 			g.won = CashIn(a_place == 1 && me >= 0 ? rules.At(me).chips : 0, "it is over for her");  // what really lies there: some may have bought in twice
 		}
 
@@ -509,7 +502,7 @@ namespace Play
 				g.others = static_cast<int>(who.size());
 				if (who.empty() || Price() > caps) {
 					Sound(Try::sounds > 0 ? "UIMenuInactive" : "UIMenuCancel");
-					g.said = who.empty() ? "" : "You don't have enough caps.";
+					g.said = who.empty() ? "" : Say(Id::NotEnoughCaps);
 					return;
 				}
 				Sound("UIMenuOK");
@@ -552,7 +545,7 @@ namespace Play
 			if (seated == 0 || Engine::Caps() < price) {
 				Guests::SendAway();
 				Choosing();
-				g.said = seated == 0 ? "Nobody came." : "You don't have enough caps.";
+				g.said = Say(seated == 0 ? Id::NobodyCame : Id::NotEnoughCaps);
 				return;
 			}
 			Session::Setup setup;
@@ -629,7 +622,7 @@ namespace Play
 		std::string BrokeUp(int a_chips, const char* a_why)
 		{
 			const int caps = CashIn(a_chips, a_why);
-			return caps > 0 ? std::format("The poker game broke up. You get {} caps{}.", Dots(caps), g.real ? " back" : " for your chips") : "The poker game broke up.";
+			return caps > 0 ? With(g.real ? Id::NoteBrokeUpBack : Id::NoteBrokeUpChips, caps) : Say(Id::NoteBrokeUp);
 		}
 
 		// Loaded in the middle of a game: the table and the people need a moment to be there again
@@ -673,8 +666,8 @@ namespace Play
 						}
 					}
 					Strip::View v;
-					v.line = "Waiting for the others";
-					v.facts[0] = std::format("{} OF {} SEATED", all - missing, all);
+					v.line = Say(Id::Waiting);
+					v.facts[0] = Seated(all - missing, all);
 					Strip::Set(v);
 				}
 				return;
@@ -751,7 +744,7 @@ namespace Play
 					Away();
 					Engine::GetUp(RE::PlayerCharacter::GetSingleton());
 					if (caps > 0) {
-						RE::SendHUDMessage::ShowHUDMessage(std::format("You leave the poker table with {} caps.", Dots(caps)).c_str(), nullptr, false, false);
+						RE::SendHUDMessage::ShowHUDMessage(With(Id::NoteLeft, caps).c_str(), nullptr, false, false);
 					}
 				} else if (a_key == Key::kAccept || a_key == Key::kBack) {
 					g.leaving = false;
@@ -835,24 +828,24 @@ namespace Play
 			switch (g.phase) {
 			case Phase::kChoose: {
 				const int price = Price(), players = std::min(g.others + 1, Poker::kSeats);
-				v.line = !g.said.empty() ? g.said : g.others == 0 ? "Nobody is around to play." : g.low ? std::format("The settlers are low on caps. Only {} for today.", price) : std::format("Buy in for {} caps?", Dots(price));
+				v.line = !g.said.empty() ? g.said : g.others == 0 ? Say(Id::NobodyAround) : With(g.low ? Id::LowOnCaps : Id::AskBuyIn, price);
 				if (g.others > 0 && Settings::Cash()) {  // which of the two games it is, chosen in the terminal
 					const auto blinds = Poker::CashRules(price).blinds;
-					v.facts = { "CASH GAME", std::format("BLINDS {} AND {}", blinds.small, blinds.big), std::format("YOUR CAPS {}", Dots(Engine::Caps())) };
+					v.facts = { Say(Id::FactCashGame), Say(Id::FactBlinds, { { "small", std::to_string(blinds.small) }, { "big", std::to_string(blinds.big) } }), With(Id::FactYourCaps, Engine::Caps()) };
 				} else if (g.others > 0) {
-					v.facts = { std::format("{} {}", Try::buyBack ? "ON THE TABLE" : "WINNER GETS", Dots(players * price)), "", std::format("YOUR CAPS {}", Dots(Engine::Caps())) };
+					v.facts = { Try::buyBack ? With(Id::FactOnTheTable, players * price) : "WINNER GETS " + Texts::Number(players * price), "", With(Id::FactYourCaps, Engine::Caps()) };  // the second one only in tests of what was before build 28
 				}
 				if (g.others > 0) {
-					v.buttons = { B{ "A", Keys::Name(Keys::kUse), "Play" }, g.low ? B{} : B{ "TU", Keys::Pair(Keys::kLeft, Keys::kRight), "Buy-in" }, B{ "B", Keys::Name(Keys::kGetUp), "Get up" }, B{} };
+					v.buttons = { B{ "A", Keys::Name(Keys::kUse), Say(Id::Play) }, g.low ? B{} : B{ "TU", Keys::Pair(Keys::kLeft, Keys::kRight), Say(Id::BuyIn) }, B{ "B", Keys::Name(Keys::kGetUp), Say(Id::GetUp) }, B{} };
 				} else {
-					v.buttons = { B{ "B", Keys::Name(Keys::kGetUp), "Get up" }, B{}, B{}, B{} };
+					v.buttons = { B{ "B", Keys::Name(Keys::kGetUp), Say(Id::GetUp) }, B{}, B{}, B{} };
 				}
 				break;
 			}
 			case Phase::kGather:
-				v.line = "Waiting for the others";
-				v.facts[0] = std::format("{} OF {} SEATED", Guests::Seated(g.table.get().get()), Guests::Called());
-				v.buttons[0] = { "B", Keys::Name(Keys::kGetUp), "Call it off" };
+				v.line = Say(Id::Waiting);
+				v.facts[0] = Seated(Guests::Seated(g.table.get().get()), Guests::Called());
+				v.buttons[0] = { "B", Keys::Name(Keys::kGetUp), Say(Id::CallItOff) };
 				break;
 			case Phase::kPlay: {
 				v.cards = Session::PlayerCards();
@@ -864,60 +857,59 @@ namespace Play
 				const int  me = Session::PlayerPlace();
 				const bool have = dealt && !v.folded;
 				const auto board = Session::Board();
-				v.has = have && !Slim() ? Poker::HandName(Best(v.cards, board)) : std::string{};
+				v.has = have && !Slim() ? Texts::Hand(Best(v.cards, board), Texts::As::kHand) : std::string{};
 				if (Try::list && lists) {
 					v.list = { .on = true, .has = have ? Poker::LineOf(Best(v.cards, board)) : -1, .can = have ? Poker::Reach(v.cards.data(), board) : Poker::kAllLines };
 				}
-				v.facts = { std::format("POT {}", Dots(Session::ShownPot())), "", me >= 0 ? std::format("YOUR {} {}", g.real ? "STACK" : "CHIPS", Dots(Session::ShownChips(me))) : "" };
+				v.facts = { With(Id::FactPot, Session::ShownPot()), "", me >= 0 ? With(g.real ? Id::FactYourStack : Id::FactYourChips, Session::ShownChips(me)) : "" };
 				if (g.leaving) {
 					const int caps = Worth(Session::PlayerChips(false)), bet = Session::PlayerChips(true) - Session::PlayerChips(false);
-					v.line = caps > 0 ? std::format("Leave the table with {} caps?", Dots(caps)) : "Leave the table? You get nothing back.";
-					v.facts[1] = bet > 0 ? std::format("BET {} STAYS", Dots(bet)) : "";
-					v.buttons = { B{ "A", Keys::Name(Keys::kUse), "Stay" }, B{ "D", Keys::Name(Keys::kLeave), "Leave" }, B{}, B{} };
+					v.line = caps > 0 ? With(Id::AskLeave, caps) : Say(Id::AskLeaveNothing);
+					v.facts[1] = bet > 0 ? With(Id::FactBetStays, bet) : "";
+					v.buttons = { B{ "A", Keys::Name(Keys::kUse), Say(Id::Stay) }, B{ "D", Keys::Name(Keys::kLeave), Say(Id::Leave) }, B{}, B{} };
 					break;
 				}
 				v.line = Session::Line();
 				if (auto won = Session::Winner(); !won.who.empty()) {
-					v.won = { won.amount > 0 ? std::format("{} {}{}", won.who, Dots(won.amount), won.each ? " each" : "") : std::move(won.who), std::move(won.with), won.seen };
+					v.won = { std::move(won.who), std::move(won.with), won.seen };
 				}
 				if (Try::looksAt) {
-					v.looks[1] = have ? B{ "I", "Right Mouse", "Cards" } : B{};
-					v.looks[2] = Session::Rules().BoardCount() > 0 ? B{ "N", Keys::Name(Keys::kBoard), "Board" } : B{};
+					v.looks[1] = have ? B{ "I", Say(Id::KeyRightMouse), Say(Id::LookCards) } : B{};
+					v.looks[2] = Session::Rules().BoardCount() > 0 ? B{ "N", Keys::Name(Keys::kBoard), Say(Id::LookBoard) } : B{};
 				}
 				if (Try::list) {
-					v.looks[0] = { "G", Keys::Name(Keys::kHands), "Hands" };
+					v.looks[0] = { "G", Keys::Name(Keys::kHands), Say(Id::LookHands) };
 				}
-				v.looks[3] = { "D", Keys::Name(Keys::kLeave), "Leave" };  // at any time (Arli, 2026-12-21), so always to be seen, during her own turn too
+				v.looks[3] = { "D", Keys::Name(Keys::kLeave), Say(Id::Leave) };  // at any time (Arli, 2026-12-21), so always to be seen, during her own turn too
 				if (Session::PlayersTurn()) {
 					const auto may = Session::Rules().Choices();
 					const bool bet = Session::Rules().HighestBet() == 0;
-					v.facts[1] = may.canCheck ? "" : std::format("TO CALL {}", Dots(may.call));
-					v.buttons[0] = { "A", Keys::Name(Keys::kUse), may.canCheck ? "Check" : may.call >= Session::Rules().At(me).chips ? "Call all in" : std::format("Call {}", Dots(may.call)) };
+					v.facts[1] = may.canCheck ? "" : With(Id::FactToCall, may.call);
+					v.buttons[0] = { "A", Keys::Name(Keys::kUse), may.canCheck ? Say(Id::Check) : may.call >= Session::Rules().At(me).chips ? Say(Id::CallAllIn) : With(Id::Call, may.call) };
 					if (may.maxTo > 0) {
 						const int to = std::max(g.raiseTo, may.minTo);
-						v.buttons[1] = { "C", Keys::Name(Keys::kRaise), to >= may.maxTo ? std::format("All in {}", Dots(to)) : std::format("{} {}", bet ? "Bet" : "Raise to", Dots(to)) };
-						v.buttons[2] = { "WV", Keys::Pair(Keys::kUp, Keys::kDown), "Amount" };  // left and right went through larger steps until build 29 (Arli, 2026-12-22: "just up and down is fine")
+						v.buttons[1] = { "C", Keys::Name(Keys::kRaise), With(to >= may.maxTo ? Id::AllIn : bet ? Id::Bet : Id::RaiseTo, to) };
+						v.buttons[2] = { "WV", Keys::Pair(Keys::kUp, Keys::kDown), Say(Id::Amount) };  // left and right went through larger steps until build 29 (Arli, 2026-12-22: "just up and down is fine")
 					}
 					if (!may.canCheck) {
-						v.buttons[3] = { "B", Keys::Name(Keys::kFold), "Fold" };
+						v.buttons[3] = { "B", Keys::Name(Keys::kFold), Say(Id::Fold) };
 					}
 				} else if (CanAdd()) {
-					v.buttons[0] = { "L", Keys::Name(Keys::kAdd), Session::PlayerAdding() ? "Don't add caps" : std::format("Add caps up to {}", Dots(g.again)) };
-					v.facts[1] = Session::PlayerAdding() && Session::PlayerRoom() > 0 ? std::format("+{} NEXT HAND", Dots(std::min(Session::PlayerRoom(), Engine::Caps()))) : "";
+					v.buttons[0] = { "L", Keys::Name(Keys::kAdd), Session::PlayerAdding() ? Say(Id::DontAddCaps) : With(Id::AddCaps, g.again) };
+					v.facts[1] = Session::PlayerAdding() && Session::PlayerRoom() > 0 ? With(Id::FactNextHand, std::min(Session::PlayerRoom(), Engine::Caps())) : "";
 				}
 				break;
 			}
 			case Phase::kResult:
-				v.facts[0] = std::format("YOUR CAPS {}", Dots(Engine::Caps()));
+				v.facts[0] = With(Id::FactYourCaps, Engine::Caps());
 				if (Again()) {  // the others play on
 					const bool can = Engine::Caps() >= g.again;
-					v.line = g.buying ? "You buy back in with the next hand." : can ? std::format("You're out. Buy back in for {} caps?", Dots(g.again)) : "You're out, and you can't afford to buy back in.";
-					v.buttons = g.buying || !can ? std::array{ B{ "B", Keys::Name(Keys::kGetUp), "Get up" }, B{}, B{}, B{} } : std::array{ B{ "A", Keys::Name(Keys::kUse), "Buy back in" }, B{ "B", Keys::Name(Keys::kGetUp), "Get up" }, B{}, B{} };
+					v.line = g.buying ? Say(Id::BuyBackNext) : can ? With(Id::AskBuyBack, g.again) : Say(Id::CantBuyBack);
+					v.buttons = g.buying || !can ? std::array{ B{ "B", Keys::Name(Keys::kGetUp), Say(Id::GetUp) }, B{}, B{}, B{} } : std::array{ B{ "A", Keys::Name(Keys::kUse), Say(Id::BuyBackIn) }, B{ "B", Keys::Name(Keys::kGetUp), Say(Id::GetUp) }, B{}, B{} };
 					break;
 				}
-				v.line = g.place == 1 ? std::format("You win the table: {} caps", Dots(g.won)) : g.cash ? "You're out of the game." :
-					std::format("You are out, {} place", Ordinal(g.place));
-				v.buttons = { B{ "A", Keys::Name(Keys::kUse), "Play again" }, B{ "B", Keys::Name(Keys::kGetUp), "Get up" }, B{}, B{} };
+				v.line = g.place == 1 ? With(Id::WinTable, g.won) : Say(g.cash ? Id::OutOfGame : static_cast<Id>(static_cast<int>(Id::OutSecond) + std::clamp(g.place, 2, 6) - 2));
+				v.buttons = { B{ "A", Keys::Name(Keys::kUse), Say(Id::PlayAgain) }, B{ "B", Keys::Name(Keys::kGetUp), Say(Id::GetUp) }, B{}, B{} };
 				break;
 			default:
 				break;

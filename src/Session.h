@@ -50,10 +50,8 @@ namespace Session
 	int                PlayerResult();       // once it is over for her: the place she finished in; 0 before
 	struct Won
 	{
-		std::string who, with;      // "Settler wins", "Three of a Kind with Aces"; with is empty when nobody had to show
+		std::string who, with;      // "Settler wins 340", "Three of a Kind with Aces"; with is empty when nobody had to show
 		bool        seen{ false };  // the camera is before him
-		int         amount{ 0 };
-		bool        each{ false };  // a shared pot: every one of them gets that much
 	};
 	Won                Winner();  // the message there is now (Try::winners); who empty: none
 	const std::string& Line();               // what was seen last, in words

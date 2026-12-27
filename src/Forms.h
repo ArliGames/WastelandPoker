@@ -19,12 +19,13 @@ namespace Forms
 		kSaloonSign = 0x830,  // the saloon (build 24): a static, only built; 832 and 833 were the door post; 834 to 839 are the doors, 83A the sign's view in the menu
 		kFirstRobotPose = 0x8C0, kFirstRobotRest = 0x8C8, kMoreRobotRest = 0x8CC, kFirstPassing = 0x8D0,  // Protectron: sits, taps; Assaultron: sits, taps
 		kTapSound = 0x81F,  // SNDR: a check
+		kTossSound = 0x8EA, kShuffleSound = 0x8EB,  // SNDR: a card lands on the table; all cards go back to the deck
 		kRobotNod = 0x81A,  // Protectron, Assaultron: the quiet win
 		kMixedRobot = 0xD80,  // to DBF, and DC0 to DC5 for Drinking Buddy: robots of mixed parts, by what they are built of (Guests.cpp, BuiltAs) times four: waits, taps, nods, bets
 		kGlow = 0x827,       // EFSH: the light on whoever has to decide (Glow.cpp)
 		kGlowStrong = 0x82F, // the same, stronger (the setting Turn Glow, 82E)
 		kMutant = 0x828,     // to 82D: a super mutant sits, taps, pushes, wins, sulks, scratches his head (Mutants.cpp)
-		kMutantStares = 0x8E0,  // to 8E4: he looks at the first chair on his left, the second, to the fifth, and back
+		kMutantStares = 0x8E0,  // to 8E8: he looks at the first chair on his left, the second, to the fifth, and back; then the first and the fifth once more each, for somebody who leans on the table and for somebody who leans back
 		kRobotPush = 0x824,  // Protectron, Assaultron: a bet (Arli, 2026-12-21)
 		kWorkshopCategory = 0x809,  // the workshop category Wasteland Poker: its keyword, the recipe's filter, in the workshop's top row (Workshop.cpp)
 		kFirstRest = 0xE00, kFirstRestPassing = 0xF9C, kFirstGoing = 0xFAA,  // our own ways of sitting, poses.py RESTS

@@ -352,6 +352,34 @@ namespace Platform
 		return sign > ' ' && sign < 0x7F ? static_cast<char>(sign) : '\0';
 	}
 
+	std::string Utf8(const std::u16string& a_text)
+	{
+		const auto wide = reinterpret_cast<const wchar_t*>(a_text.data());
+		const int  many = a_text.empty() ? 0 : ::WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, static_cast<int>(a_text.size()), nullptr, 0, nullptr, nullptr);
+		std::string said(static_cast<std::size_t>(std::max(many, 0)), '\0');
+		if (many > 0) {
+			::WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, static_cast<int>(a_text.size()), said.data(), many, nullptr, nullptr);
+		}
+		return said;
+	}
+
+	bool IsUtf8(const std::string& a_text)
+	{
+		return a_text.empty() || ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, a_text.data(), static_cast<int>(a_text.size()), nullptr, 0) > 0;
+	}
+
+	std::string Upper(const std::string& a_text)
+	{
+		const int many = a_text.empty() ? 0 : ::MultiByteToWideChar(CP_UTF8, 0, a_text.data(), static_cast<int>(a_text.size()), nullptr, 0);
+		if (many <= 0) {
+			return a_text;
+		}
+		std::wstring wide(static_cast<std::size_t>(many), L'\0');
+		::MultiByteToWideChar(CP_UTF8, 0, a_text.data(), static_cast<int>(a_text.size()), wide.data(), many);
+		std::u16string high(wide.size(), u'\0');  // as many letters as before, without LCMAP_LINGUISTIC_CASING
+		return ::LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_UPPERCASE, wide.data(), many, reinterpret_cast<wchar_t*>(high.data()), many, nullptr, nullptr, 0) > 0 ? Utf8(high) : a_text;
+	}
+
 	void Key(unsigned a_key, bool a_down)
 	{
 		if (!GameHasFocus()) {

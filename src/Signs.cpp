@@ -2,6 +2,7 @@
 
 #include "Guests.h"
 #include "Strip.h"
+#include "Texts.h"
 #include "Try.h"
 
 namespace Signs
@@ -9,27 +10,11 @@ namespace Signs
 	namespace
 	{
 		using Event = Poker::Event;
+		using Texts::Id;
 
 		std::array<Strip::Sign, 6> g_signs;
 		bool                       g_logged{ false };
 		bool                       g_hidden{ false };
-
-		std::string Amount(int a_amount)  // 1,500
-		{
-			auto s = std::to_string(a_amount);
-			for (int i = static_cast<int>(s.size()) - 3; i > 0; i -= 3) {
-				s.insert(static_cast<std::size_t>(i), ",");
-			}
-			return s;
-		}
-
-		std::string Upper(std::string a_text)
-		{
-			for (auto& c : a_text) {
-				c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-			}
-			return a_text;
-		}
 
 		void Put(int a_place, std::string a_what, std::string a_amount = {}, bool a_lit = false, bool a_dim = false)
 		{
@@ -61,25 +46,25 @@ namespace Signs
 			g_signs = {};
 			break;
 		case Event::kPostSmall:
-			Put(seat, "SMALL BLIND", Amount(a_event.amount));
+			Put(seat, Texts::Say(Id::SignSmallBlind), Texts::Number(a_event.amount));
 			break;
 		case Event::kPostBig:
-			Put(seat, "BIG BLIND", Amount(a_event.amount));
+			Put(seat, Texts::Say(Id::SignBigBlind), Texts::Number(a_event.amount));
 			break;
 		case Event::kFold:
-			Put(seat, "FOLDED", {}, false, true);
+			Put(seat, Texts::Say(Id::SignFolded), {}, false, true);
 			break;
 		case Event::kCheck:
-			Put(seat, "CHECK");
+			Put(seat, Texts::Say(Id::SignCheck));
 			break;
 		case Event::kCall:
-			Put(seat, a_event.allIn ? "CALLS ALL IN" : "CALL", Amount(a_event.amount));
+			Put(seat, Texts::Say(a_event.allIn ? Id::SignCallsAllIn : Id::SignCall), Texts::Number(a_event.amount));
 			break;
 		case Event::kBet:
-			Put(seat, a_event.allIn ? "ALL IN" : "BET", Amount(a_event.to));
+			Put(seat, Texts::Say(a_event.allIn ? Id::SignAllIn : Id::SignBet), Texts::Number(a_event.to));
 			break;
 		case Event::kRaise:
-			Put(seat, a_event.allIn ? "ALL IN" : "RAISE TO", Amount(a_event.to));
+			Put(seat, Texts::Say(a_event.allIn ? Id::SignAllIn : Id::SignRaiseTo), Texts::Number(a_event.to));
 			break;
 		case Event::kCollect:  // the round of bets is over: only who folded keeps a sign
 			for (auto& s : g_signs) {
@@ -88,23 +73,20 @@ namespace Signs
 				}
 			}
 			break;
-		case Event::kShow: {
-			auto name = a_event.value ? Poker::HandName(a_event.value) : std::string("SHOWS");
-			name = name.substr(0, name.find(','));  // "Two pair", not which ones
-			Put(seat, Upper(std::move(name)));
+		case Event::kShow:
+			Put(seat, a_event.value ? Texts::Hand(a_event.value, Texts::As::kSign) : Texts::Say(Id::SignShows));  // "TWO PAIR", not which ones
 			break;
-		}
 		case Event::kMuck:
-			Put(seat, "MUCKS", {}, false, true);
+			Put(seat, Texts::Say(Id::SignMucks), {}, false, true);
 			break;
 		case Event::kWin:
-			Put(seat, "WINS", Amount(a_event.amount), true);
+			Put(seat, Texts::Say(Id::SignWins), Texts::Number(a_event.amount), true);
 			break;
 		case Event::kOut:
-			Put(seat, a_event.amount > 0 ? "OUT" : Try::backAtOnce ? "BROKE" : "SITS OUT", {}, false, true);
+			Put(seat, Texts::Say(a_event.amount > 0 ? Id::SignOut : Try::backAtOnce ? Id::SignBroke : Id::SignSitsOut), {}, false, true);
 			break;
 		case Event::kBack:
-			Put(seat, "BUYS IN", Amount(a_event.amount));
+			Put(seat, Texts::Say(Id::SignBuysIn), Texts::Number(a_event.amount));
 			break;
 		default:
 			return;
@@ -115,7 +97,7 @@ namespace Signs
 	void SitsOut(int a_place)
 	{
 		if (Try::signs) {
-			Put(a_place, "SITS OUT", {}, false, true);
+			Put(a_place, Texts::Say(Id::SignSitsOut), {}, false, true);
 			Strip::SetSigns(g_signs);
 		}
 	}
@@ -129,7 +111,7 @@ namespace Signs
 			s.lit = false;
 		}
 		if (a_place != a_player) {
-			Put(a_place, "THINKING", {}, true);
+			Put(a_place, Texts::Say(Id::SignThinking), {}, true);
 		}
 		Strip::SetSigns(g_signs);
 	}

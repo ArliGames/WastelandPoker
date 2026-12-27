@@ -653,7 +653,10 @@ namespace People
 			while (chairs < 6 && Actor(g_people[(here + chairs) % 6]) != a_at) {
 				++chairs;
 			}
-			if (!Mutants::Stares(here, chairs)) {
+			const auto root = a_at->Get3D();
+			const auto head = root ? root->GetObjectByName("HEAD") : nullptr;  // the bone is in the middle of the head, the eyes 8 ahead of it
+			const auto turn = a_at->data.angle.z;
+			if (!Mutants::Stares(here, chairs, (head ? head->world.translate : a_at->data.location + RE::NiPoint3(std::sin(turn), std::cos(turn), 0.0f) * 14.0f) + RE::NiPoint3(std::sin(turn), std::cos(turn), 0.0f) * 8.0f)) {
 				return false;
 			}
 			a_person.stares = Between(30.0f, 50.0f);

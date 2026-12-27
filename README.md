@@ -29,7 +29,7 @@ In the versions used, each with its own license beside it:
 
 Since 1.1.0 one DLL runs on two versions of the game: 1.11.240 (with F4SE 0.7.9) and 1.10.163 (with F4SE 0.6.23). The libraries were
 changed for it: a table, `lib/commonlibf4/lib/commonlib-shared/include/REL/OldIDs.h`, says which number each of the game's functions had
-in the old version. 95 of its 139 numbers are from [CommonLibF4 AV](https://github.com/LucaDotGit/CommonLibF4) by LucaDotGit, which is
+in the old version. 96 of its 140 numbers are from [CommonLibF4 AV](https://github.com/LucaDotGit/CommonLibF4) by LucaDotGit, which is
 based on CommonLibF4 NG by alandtse. Thank you both.
 
 ## Building

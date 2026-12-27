@@ -57,7 +57,7 @@ public:
 	void Update(float a_seconds);  // the movements
 	bool Moving() const;
 
-	enum class What { kCaps, kCard, kTap };
+	enum class What { kCaps, kCard, kShuffle, kTap };  // kCard: one card tossed on the table; kShuffle: all of them go back to the deck
 	struct Landing  // caps and cards on their way: when and where they will lie (Landed); and a finger that taps for a check
 	{
 		float        in;

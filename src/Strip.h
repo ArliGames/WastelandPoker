@@ -61,6 +61,7 @@ namespace Strip
 	void Register();              // once the game's data is loaded
 	void Set(const View& a_view);  // what it shows from now on
 	void Show(bool a_show);
+	inline bool tellsSmall{ false };  // test runs: writes down which words had to be made smaller to fit
 	inline bool asPad{ false };  // test runs: draw a controller's buttons although there is none
 	bool Gamepad();               // buttons are shown for the gamepad
 }

@@ -26,6 +26,9 @@ namespace Platform
 	void   Mouse(int a_right, int a_down);    // test runs: the mouse is moved, through Windows
 	void   Button(bool a_right, bool a_down);  // test runs: a button of the mouse, the same way
 	char   SignOf(unsigned a_key);  // what a key of the keyboard writes ('.', '-'), 0: nothing that could be shown
+	std::string Utf8(const std::u16string& a_text);  // empty if it isn't text
+	bool        IsUtf8(const std::string& a_text);
+	std::string Upper(const std::string& a_text);  // UTF-8, letters of every language
 	void   Key(unsigned a_key, bool a_down);  // test runs: a key of the keyboard, as if pressed (Windows' number for it)
 
 	std::string GameWindowSays();

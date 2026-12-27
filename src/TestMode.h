@@ -47,6 +47,7 @@
 //   phase <n> <s>         wait until the player is that far (Play.h: 0 away, 1 chooses, 2 waits, 3 plays, 4 result)
 //   myturn <s>            wait until it is the player's turn
 //   remember, again       before and after a load: finds the table and the people again; without "remember" (the game was started anew) those of the loaded game
+//   texts <file>          the texts of that translators' file instead of the ones of the game's language; the log says from here on which words had to be made smaller
 //   savesto <folder>      this game writes and reads its saves in that folder only ("testsaves" must be in its name): for the saves the game names itself
 //   leave <desktop|menu>  the game's own "save and quit"; refused unless the saves go to such a folder
 //   ends <s>              the game closes by itself within that time: the test is done

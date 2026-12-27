@@ -1,6 +1,7 @@
 #include "Keys.h"
 
 #include "Platform.h"
+#include "Texts.h"
 
 #include <RE/C/ControlMap.h>
 
@@ -13,6 +14,8 @@ namespace Keys
 {
 	namespace
 	{
+		using Texts::Id;
+
 		struct Hers
 		{
 			const char*   event;  // the game's name for it
@@ -41,51 +44,51 @@ namespace Keys
 		std::string Written(std::uint32_t a_key)
 		{
 			if (a_key & kMouse) {
-				return std::format("Mouse {}", (a_key & 0xFF) + 1);
+				return Texts::Say(Id::KeyMouse, { { "number", std::to_string((a_key & 0xFF) + 1) } });
 			}
 			if ((a_key >= 'A' && a_key <= 'Z') || (a_key >= '0' && a_key <= '9')) {
 				return std::string(1, static_cast<char>(a_key));
 			}
 			if (a_key >= 0x60 && a_key <= 0x69) {
-				return std::format("Num {}", a_key - 0x60);
+				return Texts::Say(Id::KeyNumpad, { { "key", std::to_string(a_key - 0x60) } });
 			}
 			if (a_key >= 0x70 && a_key <= 0x87) {
 				return std::format("F{}", a_key - 0x6F);
 			}
 			switch (a_key) {
-			case 0x08: return "Backspace";
-			case 0x09: return "Tab";
-			case 0x0D: return "Enter";
+			case 0x08: return Texts::Say(Id::KeyBackspace);
+			case 0x09: return Texts::Say(Id::KeyTab);
+			case 0x0D: return Texts::Say(Id::KeyEnter);
 			case 0x10:
-			case 0xA0: return "Shift";
-			case 0xA1: return "Right Shift";
+			case 0xA0: return Texts::Say(Id::KeyShift);
+			case 0xA1: return Texts::Say(Id::KeyRightShift);
 			case 0x11:
-			case 0xA2: return "Ctrl";
-			case 0xA3: return "Right Ctrl";
+			case 0xA2: return Texts::Say(Id::KeyCtrl);
+			case 0xA3: return Texts::Say(Id::KeyRightCtrl);
 			case 0x12:
-			case 0xA4: return "Alt";
-			case 0xA5: return "Right Alt";
-			case 0x14: return "Caps Lock";
-			case 0x20: return "Space";
-			case 0x21: return "Page Up";
-			case 0x22: return "Page Down";
-			case 0x23: return "End";
-			case 0x24: return "Home";
-			case 0x25: return "Left";
-			case 0x26: return "Up";
-			case 0x27: return "Right";
-			case 0x28: return "Down";
-			case 0x2D: return "Insert";
-			case 0x2E: return "Delete";
-			case 0x6A: return "Num *";
-			case 0x6B: return "Num +";
-			case 0x6D: return "Num -";
-			case 0x6E: return "Num .";
-			case 0x6F: return "Num /";
+			case 0xA4: return Texts::Say(Id::KeyAlt);
+			case 0xA5: return Texts::Say(Id::KeyRightAlt);
+			case 0x14: return Texts::Say(Id::KeyCapsLock);
+			case 0x20: return Texts::Say(Id::KeySpace);
+			case 0x21: return Texts::Say(Id::KeyPageUp);
+			case 0x22: return Texts::Say(Id::KeyPageDown);
+			case 0x23: return Texts::Say(Id::KeyEnd);
+			case 0x24: return Texts::Say(Id::KeyHome);
+			case 0x25: return Texts::Say(Id::KeyLeft);
+			case 0x26: return Texts::Say(Id::KeyUp);
+			case 0x27: return Texts::Say(Id::KeyRight);
+			case 0x28: return Texts::Say(Id::KeyDown);
+			case 0x2D: return Texts::Say(Id::KeyInsert);
+			case 0x2E: return Texts::Say(Id::KeyDelete);
+			case 0x6A: return Texts::Say(Id::KeyNumpad, { { "key", "*" } });
+			case 0x6B: return Texts::Say(Id::KeyNumpad, { { "key", "+" } });
+			case 0x6D: return Texts::Say(Id::KeyNumpad, { { "key", "-" } });
+			case 0x6E: return Texts::Say(Id::KeyNumpad, { { "key", "." } });
+			case 0x6F: return Texts::Say(Id::KeyNumpad, { { "key", "/" } });
 			default: break;
 			}
 			const char sign = Platform::SignOf(a_key);  // . , ; and the like lie elsewhere on every keyboard
-			return sign ? std::string(1, sign) : std::format("Key {}", a_key);
+			return sign ? std::string(1, sign) : Texts::Say(Id::KeyOther, { { "number", std::to_string(a_key) } });
 		}
 	}
 

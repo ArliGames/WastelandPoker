@@ -12,7 +12,7 @@ namespace Mutants
 		kWin,      // both fists up, and down on the table
 		kSulk,     // lost a big one
 		kScratch,  // of his own accord, now and then
-		kStare,    // he looks somebody down and comes back from it: head, neck and a little of the chest, the hands stay where they are. The first chair on his left, the second, to the fifth
+		kStare,    // he looks somebody down and comes back from it: head, neck and a little of the chest, the hands stay where they are. The first chair on his left, the second, to the fifth, and two more each for the first and the fifth (Mutants.cpp, Which)
 	};
 	bool Is(RE::Actor* a_actor);
 	void Sit(int a_place, RE::Actor* a_actor);  // from now on he is looked after here
@@ -21,7 +21,7 @@ namespace Mutants
 	void Forget();                              // a load, or he is gone: nobody is told anything
 	void Drop(int a_place);
 	void Do(int a_place, What a_what);
-	bool  Stares(int a_place, int a_chair);  // 1 to 5: how many chairs further to his left; false: he is at something else
+	bool  Stares(int a_place, int a_chair, const RE::NiPoint3& a_face);  // 1 to 5: how many chairs further to his left, and where the face of who sits there is; false: he is at something else
 	float StaresFor(int a_place);            // seconds until he is back from it; 0: he isn't at it
 	void Update(float a_seconds);
 }

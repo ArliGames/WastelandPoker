@@ -28,12 +28,13 @@ Not part of the program and NOT under the GNU General Public License. All rights
 them, or use them in another mod without permission from ArliGames. Ask first, on the mod's page on Nexus Mods.
 
   - Parts made from Fallout 4's own files belong to Bethesda Softworks.
-  - The sounds of the saloon doors and of the taps on the table were made with ElevenLabs. Its terms don't allow passing them on
-    by themselves or in a sound library.
+  - The sounds of the saloon doors, of the taps on the table and of the cards were made with ElevenLabs. Its terms don't allow
+    passing them on by themselves or in a sound library.
 
 
 3. HOW IT WAS MADE
 
 Idea, design, decisions and testing: ArliGames. The code, the models and the animations were made with Claude, Anthropic's AI. The
-figures on the playing cards were made with ChatGPT, the sounds of the saloon doors and of the taps on the table with ElevenLabs.
+figures on the playing cards were made with ChatGPT, the sounds of the saloon doors, of the taps on the table and of the cards with
+ElevenLabs.
 The voices are the game's own recordings.
